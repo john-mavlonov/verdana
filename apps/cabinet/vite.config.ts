@@ -60,7 +60,7 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 5173,
       host: true,
-      allowedHosts: ['sb-4u4cfvowi7am.vercel.run'],
+      allowedHosts: ['sb-4u4cfvowi7am.vercel.run', 'sb-3v1yhtl8um19.vercel.run'],
       proxy: {
         '/api': {
           target: 'http://localhost:8080',
