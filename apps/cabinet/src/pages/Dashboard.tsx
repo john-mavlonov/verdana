@@ -53,7 +53,7 @@ export default function Dashboard() {
   });
 
   // Multi-tariff: check if user has multiple subscriptions
-  const { data: multiSubData } = useQuery({
+  const { data: multiSubData, isLoading: multiSubLoading } = useQuery({
     queryKey: ['subscriptions-list'],
     queryFn: () => subscriptionApi.getSubscriptions(),
     staleTime: 60_000,
@@ -66,7 +66,7 @@ export default function Dashboard() {
     retry: false,
     staleTime: API.BALANCE_STALE_TIME_MS,
     refetchOnMount: 'always',
-    enabled: !isMultiTariff,
+    enabled: !multiSubLoading && !isMultiTariff,
   });
 
   const subscription = subscriptionResponse?.subscription ?? null;
@@ -74,7 +74,7 @@ export default function Dashboard() {
   const { data: trialInfo, isLoading: trialLoading } = useQuery({
     queryKey: ['trial-info'],
     queryFn: () => subscriptionApi.getTrialInfo(),
-    enabled: !subscription && !subLoading,
+    enabled: !multiSubLoading && !subscription && !subLoading,
   });
 
   const { data: devicesData } = useQuery({
@@ -141,7 +141,7 @@ export default function Dashboard() {
     },
   });
 
-  // Traffic refresh data is loaded automatically on mount.
+  // Traffic refresh data is loaded automatically for each active subscription.
   const [trafficData, setTrafficData] = useState<{
     traffic_used_gb: number;
     traffic_used_percent: number;
@@ -151,10 +151,13 @@ export default function Dashboard() {
     base_traffic_remaining_gb?: number | null;
     next_traffic_refresh_at?: string | null;
   } | null>(null);
+  const [trafficDataSubscriptionId, setTrafficDataSubscriptionId] = useState<number | null>(null);
+  const trafficDataForSubscription =
+    trafficDataSubscriptionId === subscription?.id ? trafficData : null;
 
   const refreshTrafficMutation = useMutation({
-    mutationFn: () => subscriptionApi.refreshTraffic(subscription?.id),
-    onSuccess: (data) => {
+    mutationFn: (subscriptionId: number) => subscriptionApi.refreshTraffic(subscriptionId),
+    onSuccess: (data, subscriptionId) => {
       setTrafficData({
         traffic_used_gb: data.traffic_used_gb,
         traffic_used_percent: data.traffic_used_percent,
@@ -164,30 +167,28 @@ export default function Dashboard() {
         base_traffic_remaining_gb: data.base_traffic_remaining_gb,
         next_traffic_refresh_at: data.next_traffic_refresh_at,
       });
-      safeLocal.setItem(
-        `traffic_refresh_ts_${subscription?.id ?? 'default'}`,
-        Date.now().toString(),
-      );
-      queryClient.invalidateQueries({ queryKey: ['subscription', subscription?.id] });
+      setTrafficDataSubscriptionId(subscriptionId);
+      safeLocal.setItem(`traffic_refresh_ts_${subscriptionId}`, Date.now().toString());
+      queryClient.invalidateQueries({ queryKey: ['subscription'] });
     },
   });
 
-  // Auto-refresh traffic on mount (with 30s caching)
-  const hasAutoRefreshed = useRef(false);
+  // Auto-refresh each subscription once per mount, while keeping the existing
+  // per-subscription 30-second cache.
+  const lastAutoRefreshedSubscriptionId = useRef<number | null>(null);
+  const refreshTraffic = refreshTrafficMutation.mutate;
 
   useEffect(() => {
-    if (!subscription) return;
-    if (hasAutoRefreshed.current) return;
-    hasAutoRefreshed.current = true;
+    const subscriptionId = subscription?.id;
+    if (subscriptionId == null) return;
+    if (lastAutoRefreshedSubscriptionId.current === subscriptionId) return;
+    lastAutoRefreshedSubscriptionId.current = subscriptionId;
 
-    const lastRefresh = safeLocal.getItem(`traffic_refresh_ts_${subscription?.id ?? 'default'}`);
-    const now = Date.now();
-    const cacheMs = API.TRAFFIC_CACHE_MS;
+    const lastRefresh = safeLocal.getItem(`traffic_refresh_ts_${subscriptionId}`);
+    if (lastRefresh && Date.now() - Number(lastRefresh) < API.TRAFFIC_CACHE_MS) return;
 
-    if (lastRefresh && now - parseInt(lastRefresh, 10) < cacheMs) return;
-
-    refreshTrafficMutation.mutate();
-  }, [subscription, refreshTrafficMutation]);
+    refreshTraffic(subscriptionId);
+  }, [subscription?.id, refreshTraffic]);
 
   // В multi-tariff /cabinet/subscription отключён, поэтому subscriptionResponse=undefined.
   // Используем список из /cabinet/subscriptions/list — пустой массив означает «нет подписок»,
@@ -207,11 +208,11 @@ export default function Dashboard() {
 
   // Show onboarding for new users after data loads
   useEffect(() => {
-    if (!isOnboardingCompleted && !subLoading && !refLoading && !blockingType) {
+    if (!isOnboardingCompleted && !multiSubLoading && !subLoading && !refLoading && !blockingType) {
       const timer = setTimeout(() => setShowOnboarding(true), 500);
       return () => clearTimeout(timer);
     }
-  }, [isOnboardingCompleted, subLoading, refLoading, blockingType]);
+  }, [isOnboardingCompleted, multiSubLoading, subLoading, refLoading, blockingType]);
 
   const onboardingSteps = useMemo(() => {
     type Placement = 'top' | 'bottom' | 'left' | 'right';
@@ -324,7 +325,7 @@ export default function Dashboard() {
 
       {/* Subscription Status Card — hidden in multi-tariff (managed via /subscriptions) */}
       {!isMultiTariff &&
-        (subLoading ? (
+        (multiSubLoading || subLoading ? (
           <SkeletonGroup className="bento-card">
             <div className="mb-4 flex items-center justify-between">
               <Skeleton className="h-5 w-20" />
@@ -348,7 +349,7 @@ export default function Dashboard() {
         ) : subscription ? (
           <SubscriptionCardActive
             subscription={subscription}
-            trafficData={trafficData}
+            trafficData={trafficDataForSubscription}
             connectedDevices={devicesData?.total ?? 0}
           />
         ) : null)}

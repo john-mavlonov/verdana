@@ -4,7 +4,6 @@ import { uiLocale } from '@/utils/uiLocale';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import TrafficProgressBar from './TrafficProgressBar';
-import Sparkline from './Sparkline';
 import ConnectDeviceTile from './ConnectDeviceTile';
 import { useAnimatedNumber } from '../../hooks/useAnimatedNumber';
 import { useTheme } from '../../hooks/useTheme';
@@ -49,9 +48,6 @@ export default function SubscriptionCardActive({
 
   const formattedDate = new Date(subscription.end_date).toLocaleDateString(uiLocale());
   const daysLeft = subscription.days_left;
-
-  // Sparkline placeholder data (hidden until API provides daily usage)
-  const dailyUsage: number[] = [];
 
   const ringPercent = Math.max(0, Math.min(100, animatedPercent));
   const tariffTileStyle = { background: g.innerBg, border: `1px solid ${g.innerBorder}` };
@@ -256,24 +252,6 @@ export default function SubscriptionCardActive({
           </div>
         </div>
       </div>
-
-      {/* ─── Sparkline ─── */}
-      {dailyUsage.length >= 2 && (
-        <div
-          className="rounded-[14px] p-3.5 pb-3"
-          style={{ background: g.innerBg, border: `1px solid ${g.innerBorder}` }}
-        >
-          <div className="mb-2.5 flex items-center justify-between">
-            <span className="text-[11px] font-medium uppercase tracking-wider text-dark-400">
-              {t('dashboard.usageLast14Days')}
-            </span>
-            <span className="font-mono text-[11px] text-dark-400">
-              {t('dashboard.maxUsage', { amount: formatTraffic(Math.max(...dailyUsage)) })}
-            </span>
-          </div>
-          <Sparkline data={dailyUsage} width={440} height={44} color={zone.mainVar} />
-        </div>
-      )}
     </div>
   );
 }

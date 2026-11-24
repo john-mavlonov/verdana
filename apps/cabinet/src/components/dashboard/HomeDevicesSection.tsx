@@ -82,6 +82,7 @@ export function HomeDevicesSection() {
             subscription={selectedSubscription}
             subscriptionId={selectedSubscription.id}
             showHeading={false}
+            showSummary={false}
           />
         </section>
       </Card>

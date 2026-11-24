@@ -16,6 +16,7 @@ export interface DevicesPanelProps {
   subscription: Pick<Subscription, 'id'> | null;
   subscriptionId: number | undefined;
   showHeading?: boolean;
+  showSummary?: boolean;
 }
 
 /**
@@ -32,6 +33,7 @@ export function DevicesPanel({
   subscription,
   subscriptionId,
   showHeading = true,
+  showSummary = true,
 }: DevicesPanelProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -120,11 +122,13 @@ export function DevicesPanel({
         </SkeletonGroup>
       ) : devicesData && devicesData.devices.length > 0 ? (
         <div className="space-y-2">
-          <div className="mb-2 font-mono text-[11px] text-dark-400">
-            {devicesData.device_limit === 0
-              ? `${devicesData.total} · ∞`
-              : `${devicesData.total} / ${t('subscription.devices', { count: devicesData.device_limit })}`}
-          </div>
+          {showSummary && (
+            <div className="mb-2 font-mono text-[11px] text-dark-400">
+              {devicesData.device_limit === 0
+                ? `${devicesData.total} · ∞`
+                : `${devicesData.total} / ${t('subscription.devices', { count: devicesData.device_limit })}`}
+            </div>
+          )}
           {devicesData.devices.map((device) => {
             const isEditing = editingDeviceHwid === device.hwid;
             // Display priority: user alias → device model → platform.

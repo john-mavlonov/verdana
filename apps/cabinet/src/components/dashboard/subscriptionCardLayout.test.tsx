@@ -135,6 +135,14 @@ describe('ряд «Тариф» + «Осталось»', () => {
   });
 });
 
+describe('история трафика', () => {
+  it('не показывает пустой график без фактической истории использования', async () => {
+    await renderCard(subscription());
+
+    expect(screen.queryByText('dashboard.usageLast14Days')).toBeNull();
+  });
+});
+
 describe('индикатор устройств', () => {
   const dots = (container: Element) =>
     container.querySelectorAll('.h-\\[7px\\].w-\\[7px\\].rounded-full');

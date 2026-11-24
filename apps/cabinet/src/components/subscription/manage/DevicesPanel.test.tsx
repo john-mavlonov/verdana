@@ -37,3 +37,19 @@ it('exposes the entire exact HWID as selectable text without hover and without p
   expect(identifier.classList.contains('break-all')).toBe(true);
   expect(identifier.children).toHaveLength(0);
 });
+
+it('can hide the repeated device summary while retaining device management', async () => {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <DevicesPanel
+        subscription={{ id: 7 } as Subscription}
+        subscriptionId={7}
+        showSummary={false}
+      />
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByText(hwid)).toBeTruthy();
+  expect(screen.queryByText('1 / subscription.devices')).toBeNull();
+  expect(screen.getByRole('button', { name: 'subscription.renameDevice' })).toBeTruthy();
+});
