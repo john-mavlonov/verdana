@@ -60,11 +60,8 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 5173,
       host: true,
-      allowedHosts: [
-        'sb-4u4cfvowi7am.vercel.run',
-        'sb-3v1yhtl8um19.vercel.run',
-        'sb-5yzhobd2q6ot.vercel.run',
-      ],
+      // Vercel sandbox hostnames are ephemeral and change between workspaces.
+      allowedHosts: ['.vercel.run'],
       proxy: {
         '/api': {
           target: 'http://localhost:8080',
