@@ -35,6 +35,8 @@ export function useBranding() {
   const appName = branding ? branding.name : FALLBACK_NAME;
   const logoLetter = branding?.logo_letter || FALLBACK_LOGO;
   const hasCustomLogo = branding?.has_custom_logo || false;
+  const logoEnabled = branding?.logo_enabled !== false;
+  const fontFamily = branding?.font_family || 'inherit';
   const logoUrl = branding ? brandingApi.getLogoUrl(branding) : null;
 
   // Заголовок, фавикон и метатеги ведёт useDocumentBranding на уровне приложения.
@@ -61,6 +63,8 @@ export function useBranding() {
     appName,
     logoLetter,
     hasCustomLogo,
+    logoEnabled,
+    fontFamily,
     logoUrl,
     isLogoPreloaded,
   };

@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 from typing import Literal
 
@@ -22,7 +23,7 @@ from app.services.gift_purchase_service import GIFT_ENABLED_KEY, is_gift_enabled
 
 from ..dependencies import get_cabinet_db, get_current_cabinet_user, require_permission
 from ..utils import app_icon, brand_monogram, favicon_tile
-from ..utils.brand_monogram import monogram_letter, monogram_svg
+from ..utils.brand_monogram import monogram_svg
 
 
 logger = structlog.get_logger(__name__)
@@ -36,6 +37,9 @@ LOGO_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp', '.svg']
 # Settings keys
 BRANDING_NAME_KEY = 'CABINET_BRANDING_NAME'
 BRANDING_LOGO_KEY = 'CABINET_BRANDING_LOGO'  # Stores "custom" or "default"
+BRANDING_FONT_KEY = 'CABINET_BRANDING_FONT_FAMILY'
+BRANDING_LOGO_ENABLED_KEY = 'CABINET_BRANDING_LOGO_ENABLED'
+VIDEO_BACKGROUND_SETTINGS_KEY = 'CABINET_VIDEO_BACKGROUND_SETTINGS'
 THEME_COLORS_KEY = 'CABINET_THEME_COLORS'  # Stores JSON with theme colors
 ENABLED_THEMES_KEY = 'CABINET_ENABLED_THEMES'  # Stores JSON with enabled themes {"dark": true, "light": false}
 ANIMATION_ENABLED_KEY = 'CABINET_ANIMATION_ENABLED'  # Stores "true" or "false"
@@ -77,12 +81,71 @@ class BrandingResponse(BaseModel):
     logo_url: str | None = None
     logo_letter: str
     has_custom_logo: bool
+    font_family: str = 'inherit'
+    logo_enabled: bool = True
 
 
 class BrandingNameUpdate(BaseModel):
-    """Request to update branding name."""
+    """Request to update the project name and its display options."""
 
     name: str
+    font_family: str | None = None
+    logo_enabled: bool | None = None
+
+    @field_validator('font_family')
+    @classmethod
+    def validate_font_family(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        if value not in BRAND_FONT_FAMILIES:
+            raise ValueError('Unsupported font family')
+        return value
+
+    @field_validator('name')
+    @classmethod
+    def validate_name_markup(cls, value: str) -> str:
+        for match in re.finditer(r'\{([^{}]+)\}', value):
+            color = match.group(1)
+            if not (
+                re.fullmatch(r'#[0-9a-fA-F]{3}(?:[0-9a-fA-F]|[0-9a-fA-F]{3}|[0-9a-fA-F]{5})?', color)
+                or re.fullmatch(r'[A-Za-z]{1,32}', color)
+            ):
+                raise ValueError('Invalid brand name color')
+        return value
+
+
+BRAND_FONT_FAMILIES = {
+    'inherit',
+    'Arial',
+    'Helvetica',
+    'Georgia',
+    'Times New Roman',
+    'Courier New',
+    'Verdana',
+    'Tahoma',
+    'Trebuchet MS',
+    'system-ui',
+    'Inter',
+    'Roboto',
+    'Open Sans',
+    'Lato',
+    'Montserrat',
+    'Manrope',
+    'Outfit',
+    'IBM Plex Mono',
+}
+
+
+class VideoBackgroundResponse(BaseModel):
+    enabled: bool = False
+    sound: bool = False
+    has_video: bool = False
+    video_url: str | None = None
+
+
+class VideoBackgroundUpdate(BaseModel):
+    enabled: bool | None = None
+    sound: bool | None = None
 
 
 class ThemeColorsResponse(BaseModel):
@@ -373,6 +436,29 @@ async def set_setting_value(db: AsyncSession, key: str, value: str):
     await db.commit()
 
 
+def _visible_brand_name(name: str) -> str:
+    return re.sub(r'\{(?:#[0-9a-fA-F]{3}(?:[0-9a-fA-F]|[0-9a-fA-F]{3}|[0-9a-fA-F]{5})?|[A-Za-z]{1,32})\}', '', name)
+
+
+def _brand_letter(name: str) -> str:
+    return _visible_brand_name(name).strip()[:1].upper() or 'C'
+
+
+async def _branding_response(db: AsyncSession, name: str | None = None) -> BrandingResponse:
+    resolved_name = name if name is not None else await _resolve_branding_name(db)
+    font_family = await get_setting_value(db, BRANDING_FONT_KEY)
+    logo_enabled = await get_setting_value(db, BRANDING_LOGO_ENABLED_KEY)
+    custom_logo = has_custom_logo()
+    return BrandingResponse(
+        name=resolved_name,
+        logo_url='/cabinet/branding/logo' if custom_logo else None,
+        logo_letter=_brand_letter(resolved_name),
+        has_custom_logo=custom_logo,
+        font_family=font_family if font_family in BRAND_FONT_FAMILIES else 'inherit',
+        logo_enabled=logo_enabled != 'false',
+    )
+
+
 def get_logo_path() -> Path | None:
     """Get the path to the custom logo file (any supported format)."""
     if not BRANDING_DIR.exists():
@@ -447,15 +533,7 @@ async def get_branding(
     Get current branding settings.
     This is a public endpoint - no authentication required.
     """
-    name = await _resolve_branding_name(db)
-    custom_logo = has_custom_logo()
-
-    return BrandingResponse(
-        name=name,
-        logo_url='/cabinet/branding/logo' if custom_logo else None,
-        logo_letter=monogram_letter(name),
-        has_custom_logo=custom_logo,
-    )
+    return await _branding_response(db)
 
 
 @router.get('/logo')
@@ -507,12 +585,13 @@ async def get_favicon(
         return await _logo_favicon_response(logo_path)
 
     name = await _resolve_branding_name(db)
+    letter = _brand_letter(name)
     headers = _image_headers(_FAVICON_MAX_AGE_SECONDS)
     try:
-        png = await asyncio.to_thread(brand_monogram.monogram_png, name)
+        png = await asyncio.to_thread(brand_monogram.monogram_png, letter)
     except Exception:
         logger.warning('Не удалось отрисовать PNG-монограмму фавикона, отдаём SVG', name=name, exc_info=True)
-        return Response(content=monogram_svg(name), media_type='image/svg+xml', headers=headers)
+        return Response(content=monogram_svg(letter), media_type='image/svg+xml', headers=headers)
     return Response(content=png, media_type='image/png', headers=headers)
 
 
@@ -592,10 +671,11 @@ async def get_web_manifest(
     логотипом, именем и цветами: Chrome увидит новый адрес и обновит иконку уже
     установленного приложения.
     """
-    name = (await _resolve_branding_name(db)).strip() or os.getenv('VITE_APP_NAME') or 'Cabinet'
+    raw_name = await _resolve_branding_name(db)
+    name = _visible_brand_name(raw_name).strip() or os.getenv('VITE_APP_NAME') or 'Cabinet'
     background, accent = await _resolve_manifest_colors(db)
     logo_path = await asyncio.to_thread(_existing_logo_path)
-    letter = monogram_letter(name)
+    letter = _brand_letter(name)
     fingerprint = await asyncio.to_thread(app_icon.logo_fingerprint, logo_path)
     version = hashlib.sha256(
         f'{app_icon.RENDER_REVISION}|{fingerprint}|{letter}|{background}|{accent}'.encode()
@@ -825,19 +905,13 @@ async def update_branding_name(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail='Name too long (max 50 characters)')
 
     await set_setting_value(db, BRANDING_NAME_KEY, name)
+    if payload.font_family is not None:
+        await set_setting_value(db, BRANDING_FONT_KEY, payload.font_family)
+    if payload.logo_enabled is not None:
+        await set_setting_value(db, BRANDING_LOGO_ENABLED_KEY, str(payload.logo_enabled).lower())
 
-    logger.info('Admin updated branding name to', telegram_id=admin.telegram_id, name=name)
-
-    # Return updated branding
-    custom_logo = has_custom_logo()
-    logo_letter = name[0].upper() if name else 'C'
-
-    return BrandingResponse(
-        name=name,
-        logo_url='/cabinet/branding/logo' if custom_logo else None,
-        logo_letter=logo_letter,
-        has_custom_logo=custom_logo,
-    )
+    logger.info('Admin updated cabinet branding', telegram_id=admin.telegram_id)
+    return await _branding_response(db, name)
 
 
 @router.post('/logo', response_model=BrandingResponse)
@@ -889,19 +963,7 @@ async def upload_logo(
 
     logger.info('Admin uploaded new logo', telegram_id=admin.telegram_id, logo_path=logo_path)
 
-    # Get current name for response
-    name = await get_setting_value(db, BRANDING_NAME_KEY)
-    if name is None:  # Only use fallback if not set at all (empty string is valid)
-        name = getattr(settings, 'CABINET_BRANDING_NAME', None) or os.getenv('VITE_APP_NAME', 'Cabinet')
-
-    logo_letter = name[0].upper() if name else 'C'
-
-    return BrandingResponse(
-        name=name,
-        logo_url='/cabinet/branding/logo',
-        logo_letter=logo_letter,
-        has_custom_logo=True,
-    )
+    return await _branding_response(db)
 
 
 @router.delete('/logo', response_model=BrandingResponse)
@@ -919,19 +981,137 @@ async def delete_logo(
 
     logger.info('Admin deleted custom logo', telegram_id=admin.telegram_id)
 
-    # Get current name for response
-    name = await get_setting_value(db, BRANDING_NAME_KEY)
-    if name is None:  # Only use fallback if not set at all (empty string is valid)
-        name = getattr(settings, 'CABINET_BRANDING_NAME', None) or os.getenv('VITE_APP_NAME', 'Cabinet')
+    return await _branding_response(db)
 
-    logo_letter = name[0].upper() if name else 'C'
 
-    return BrandingResponse(
-        name=name,
-        logo_url=None,
-        logo_letter=logo_letter,
-        has_custom_logo=False,
+# ============ Cabinet Video Background Routes ============
+
+
+VIDEO_BACKGROUND_TYPES = {
+    'video/mp4': ('.mp4', 'video/mp4'),
+    'video/webm': ('.webm', 'video/webm'),
+    'video/ogg': ('.ogv', 'video/ogg'),
+}
+VIDEO_BACKGROUND_MEDIA_TYPES = {extension: media_type for extension, media_type in VIDEO_BACKGROUND_TYPES.values()}
+MAX_VIDEO_BACKGROUND_SIZE = 100 * 1024 * 1024
+
+
+def _video_background_path() -> Path | None:
+    for extension in ('.mp4', '.webm', '.ogv'):
+        path = BRANDING_DIR / f'video-background{extension}'
+        if path.is_file():
+            return path
+    return None
+
+
+async def _video_background_settings(db: AsyncSession) -> dict[str, bool]:
+    raw = await get_setting_value(db, VIDEO_BACKGROUND_SETTINGS_KEY)
+    try:
+        values = json.loads(raw) if raw else {}
+    except (json.JSONDecodeError, TypeError):
+        values = {}
+    return {
+        'enabled': bool(values.get('enabled', False)),
+        'sound': bool(values.get('sound', False)),
+    }
+
+
+async def _video_background_response(db: AsyncSession) -> VideoBackgroundResponse:
+    path = await asyncio.to_thread(_video_background_path)
+    settings_value = await _video_background_settings(db)
+    video_url = None
+    if path is not None:
+        modified = await asyncio.to_thread(lambda: path.stat().st_mtime_ns)
+        video_url = f'/cabinet/branding/video-background/file?v={modified}'
+    return VideoBackgroundResponse(
+        **settings_value,
+        has_video=path is not None,
+        video_url=video_url,
     )
+
+
+@router.get('/video-background', response_model=VideoBackgroundResponse)
+async def get_video_background(db: AsyncSession = Depends(get_cabinet_db)):
+    """Public video background settings shared by all cabinet users."""
+    return await _video_background_response(db)
+
+
+@router.get('/video-background/file')
+async def get_video_background_file():
+    """Serve the uploaded cabinet video; independent from the Telegram start video."""
+    path = await asyncio.to_thread(_video_background_path)
+    if path is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='No background video set')
+    media_type = VIDEO_BACKGROUND_MEDIA_TYPES[path.suffix]
+    return FileResponse(
+        path,
+        media_type=media_type,
+        headers={'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff'},
+    )
+
+
+@router.patch('/video-background', response_model=VideoBackgroundResponse)
+async def update_video_background(
+    payload: VideoBackgroundUpdate,
+    admin: User = Depends(require_permission('settings:edit')),
+    db: AsyncSession = Depends(get_cabinet_db),
+):
+    current = await _video_background_settings(db)
+    updates = payload.model_dump(exclude_none=True)
+    if updates.get('enabled') and await asyncio.to_thread(_video_background_path) is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail='Upload a background video first')
+    current.update(updates)
+    await set_setting_value(db, VIDEO_BACKGROUND_SETTINGS_KEY, json.dumps(current))
+    logger.info('Admin updated cabinet video background', telegram_id=admin.telegram_id)
+    return await _video_background_response(db)
+
+
+@router.post('/video-background', response_model=VideoBackgroundResponse)
+async def upload_video_background(
+    file: UploadFile = File(...),
+    admin: User = Depends(require_permission('settings:edit')),
+    db: AsyncSession = Depends(get_cabinet_db),
+):
+    file_type = (file.content_type or '').lower()
+    type_config = VIDEO_BACKGROUND_TYPES.get(file_type)
+    if type_config is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail='Unsupported video type')
+
+    content = await file.read(MAX_VIDEO_BACKGROUND_SIZE + 1)
+    if len(content) > MAX_VIDEO_BACKGROUND_SIZE:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail='Video exceeds the 100MB limit')
+
+    valid_signature = (
+        (file_type == 'video/mp4' and len(content) >= 12 and content[4:8] == b'ftyp')
+        or (file_type == 'video/webm' and content.startswith(b'\x1a\x45\xdf\xa3'))
+        or (file_type == 'video/ogg' and content.startswith(b'OggS'))
+    )
+    if not valid_signature:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail='The file is not a supported video')
+
+    await asyncio.to_thread(ensure_branding_dir)
+    extension, _ = type_config
+    video_path = BRANDING_DIR / f'video-background{extension}'
+    temporary_path = BRANDING_DIR / f'.video-background{extension}.uploading'
+    await asyncio.to_thread(temporary_path.write_bytes, content)
+    await asyncio.to_thread(os.replace, temporary_path, video_path)
+    for old_file in await asyncio.to_thread(lambda: list(BRANDING_DIR.glob('video-background.*'))):
+        if old_file != video_path:
+            await asyncio.to_thread(old_file.unlink)
+    logger.info('Admin uploaded cabinet video background', telegram_id=admin.telegram_id, size=len(content))
+    return await _video_background_response(db)
+
+
+@router.delete('/video-background', response_model=VideoBackgroundResponse)
+async def delete_video_background(
+    admin: User = Depends(require_permission('settings:edit')),
+    db: AsyncSession = Depends(get_cabinet_db),
+):
+    for old_file in await asyncio.to_thread(lambda: list(BRANDING_DIR.glob('video-background.*'))):
+        await asyncio.to_thread(old_file.unlink)
+    await set_setting_value(db, VIDEO_BACKGROUND_SETTINGS_KEY, json.dumps({'enabled': False, 'sound': False}))
+    logger.info('Admin deleted cabinet video background', telegram_id=admin.telegram_id)
+    return await _video_background_response(db)
 
 
 # ============ Theme Colors Routes ============

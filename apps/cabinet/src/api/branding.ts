@@ -11,6 +11,21 @@ export interface BrandingInfo {
   logo_url: string | null;
   logo_letter: string;
   has_custom_logo: boolean;
+  font_family?: string;
+  logo_enabled?: boolean;
+}
+
+export interface BrandingUpdate {
+  name: string;
+  font_family?: string;
+  logo_enabled?: boolean;
+}
+
+export interface VideoBackgroundInfo {
+  enabled: boolean;
+  sound: boolean;
+  has_video: boolean;
+  video_url: string | null;
 }
 
 export interface AnimationEnabled {
@@ -193,8 +208,8 @@ export const brandingApi = {
   },
 
   // Update project name (admin only)
-  updateName: async (name: string): Promise<BrandingInfo> => {
-    const response = await apiClient.put<BrandingInfo>('/cabinet/branding/name', { name });
+  updateName: async (data: BrandingUpdate): Promise<BrandingInfo> => {
+    const response = await apiClient.put<BrandingInfo>('/cabinet/branding/name', data);
     return response.data;
   },
 
@@ -234,6 +249,41 @@ export const brandingApi = {
     const response = await apiClient.delete<BotStartVideoInfo>('/cabinet/branding/bot-start-video');
     return response.data;
   },
+
+  // ── Видео-фон кабинета: серверное хранилище, отдельное от Telegram-видео. ──
+
+  getVideoBackground: async (): Promise<VideoBackgroundInfo> => {
+    const response = await apiClient.get<VideoBackgroundInfo>('/cabinet/branding/video-background');
+    return response.data;
+  },
+
+  updateVideoBackground: async (data: { enabled?: boolean; sound?: boolean }) => {
+    const response = await apiClient.patch<VideoBackgroundInfo>(
+      '/cabinet/branding/video-background',
+      data,
+    );
+    return response.data;
+  },
+
+  uploadVideoBackground: async (file: File): Promise<VideoBackgroundInfo> => {
+    const formData = new FormData();
+    formData.append('file', file);
+    const response = await apiClient.post<VideoBackgroundInfo>(
+      '/cabinet/branding/video-background',
+      formData,
+    );
+    return response.data;
+  },
+
+  deleteVideoBackground: async (): Promise<VideoBackgroundInfo> => {
+    const response = await apiClient.delete<VideoBackgroundInfo>(
+      '/cabinet/branding/video-background',
+    );
+    return response.data;
+  },
+
+  getVideoBackgroundUrl: (video: VideoBackgroundInfo): string | null =>
+    video.video_url ? apiClient.getUri({ url: video.video_url }) : null,
 
   // Delete custom logo (admin only)
   deleteLogo: async (): Promise<BrandingInfo> => {

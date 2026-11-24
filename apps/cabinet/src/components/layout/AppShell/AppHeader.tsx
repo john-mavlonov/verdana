@@ -11,6 +11,7 @@ import {
   isLogoPreloaded,
 } from '@/api/branding';
 import { cn } from '@/lib/utils';
+import { BrandName } from '@/components/BrandName';
 import TicketNotificationBell from '@/components/TicketNotificationBell';
 
 import type { TelegramPlatform } from '@/hooks/useTelegramSDK';
@@ -53,6 +54,8 @@ export function AppHeader({
   const appName = branding ? branding.name : FALLBACK_NAME;
   const logoLetter = branding?.logo_letter || FALLBACK_LOGO;
   const hasCustomLogo = branding?.has_custom_logo || false;
+  const logoEnabled = branding?.logo_enabled !== false;
+  const fontFamily = branding?.font_family || 'inherit';
   const logoUrl = branding ? brandingApi.getLogoUrl(branding) : null;
 
   return (
@@ -66,30 +69,36 @@ export function AppHeader({
     >
       <div className="mx-auto w-full pl-[max(1rem,env(safe-area-inset-left,0px))] pr-[max(1rem,env(safe-area-inset-right,0px))]">
         <div className="flex h-16 items-center justify-between">
-          <Link to="/" className="flex min-w-0 items-center gap-3">
-            <div className="relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-dark-800/70">
-              <span
-                className={cn(
-                  'absolute text-base font-semibold text-accent-400 transition-opacity duration-200',
-                  hasCustomLogo && logoLoaded ? 'opacity-0' : 'opacity-100',
-                )}
-              >
-                {logoLetter}
-              </span>
-              {hasCustomLogo && logoUrl && (
-                <img
-                  src={logoUrl}
-                  alt={appName || 'Logo'}
+          <Link to="/" className={cn('flex min-w-0 items-center', logoEnabled ? 'gap-3' : 'gap-0')}>
+            {logoEnabled && (
+              <div className="relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-dark-800/70">
+                <span
                   className={cn(
-                    'absolute h-full w-full object-contain transition-opacity duration-200',
-                    logoLoaded ? 'opacity-100' : 'opacity-0',
+                    'absolute text-base font-semibold text-accent-400 transition-opacity duration-200',
+                    hasCustomLogo && logoLoaded ? 'opacity-0' : 'opacity-100',
                   )}
-                  onLoad={() => setLogoLoaded(true)}
-                />
-              )}
-            </div>
+                >
+                  {logoLetter}
+                </span>
+                {hasCustomLogo && logoUrl && (
+                  <img
+                    src={logoUrl}
+                    alt={appName || 'Logo'}
+                    className={cn(
+                      'absolute h-full w-full object-contain transition-opacity duration-200',
+                      logoLoaded ? 'opacity-100' : 'opacity-0',
+                    )}
+                    onLoad={() => setLogoLoaded(true)}
+                  />
+                )}
+              </div>
+            )}
             {appName && (
-              <span className="truncate text-base font-semibold text-dark-100">{appName}</span>
+              <BrandName
+                name={appName}
+                fontFamily={fontFamily}
+                className="truncate text-base font-semibold text-dark-100"
+              />
             )}
           </Link>
           <TicketNotificationBell isAdmin={isAdmin && location.pathname.startsWith('/admin')} />

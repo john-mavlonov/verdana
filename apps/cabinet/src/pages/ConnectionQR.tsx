@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 import { QRCodeSVG } from 'qrcode.react';
 import { useBranding } from '../hooks/useBranding';
 import { AdminBackButton } from '@/components/admin';
+import { BrandName } from '@/components/BrandName';
 import { CopyIcon, CheckIcon } from '@/components/icons';
 import { copyToClipboard } from '@/utils/clipboard';
 
@@ -32,7 +33,7 @@ export default function ConnectionQR() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
-  const { appName } = useBranding();
+  const { appName, fontFamily } = useBranding();
   const [copyResult, setCopyResult] = useState<{
     url: string;
     status: 'copying' | 'copied' | 'error';
@@ -165,9 +166,11 @@ export default function ConnectionQR() {
       <div className="flex flex-col items-center">
         <div className="flex w-full max-w-sm flex-col items-center px-6">
           {appName && (
-            <p className="mb-3 text-sm font-medium uppercase tracking-wider text-dark-400">
-              {appName}
-            </p>
+            <BrandName
+              name={appName}
+              fontFamily={fontFamily}
+              className="mb-3 text-sm font-medium uppercase tracking-wider text-dark-400"
+            />
           )}
 
           <p className="mb-8 text-center text-sm text-dark-400">

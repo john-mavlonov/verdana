@@ -12,6 +12,7 @@ import {
   ExternalLinkIcon,
   LinkIcon,
 } from '@/components/icons';
+import { BrandName } from '@/components/BrandName';
 
 type Status = 'countdown' | 'fallback' | 'error';
 
@@ -69,6 +70,8 @@ export default function DeepLinkRedirect() {
 
   const projectName = branding ? branding.name : import.meta.env.VITE_APP_NAME || 'VPN';
   const logoLetter = branding?.logo_letter || import.meta.env.VITE_APP_LOGO || 'V';
+  const logoEnabled = branding?.logo_enabled !== false;
+  const fontFamily = branding?.font_family || 'inherit';
   const logoUrl = branding ? brandingApi.getLogoUrl(branding) : null;
 
   // Parse raw query string to preserve '+' chars in base64 crypto links.
@@ -169,15 +172,23 @@ export default function DeepLinkRedirect() {
 
       <div className="relative w-full max-w-sm text-center">
         {/* Logo with pulse animation */}
-        <div className="mx-auto mb-6 flex h-20 w-20 animate-pulse items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br from-accent-400 to-accent-600 shadow-lg shadow-accent-500/30">
-          {branding?.has_custom_logo && logoUrl ? (
-            <img src={logoUrl} alt={projectName || 'Logo'} className="h-full w-full object-cover" />
-          ) : (
-            <span className="text-3xl font-bold text-white">{logoLetter}</span>
-          )}
-        </div>
+        {logoEnabled && (
+          <div className="mx-auto mb-6 flex h-20 w-20 animate-pulse items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br from-accent-400 to-accent-600 shadow-lg shadow-accent-500/30">
+            {branding?.has_custom_logo && logoUrl ? (
+              <img
+                src={logoUrl}
+                alt={projectName || 'Logo'}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <span className="text-3xl font-bold text-white">{logoLetter}</span>
+            )}
+          </div>
+        )}
 
-        <h1 className="mb-1 text-2xl font-bold text-dark-50">{projectName || 'VPN'}</h1>
+        <h1 className="mb-1 text-2xl font-bold text-dark-50">
+          <BrandName name={projectName || 'VPN'} fontFamily={fontFamily} />
+        </h1>
 
         {status !== 'error' && (
           <p className="mb-6 text-dark-400">

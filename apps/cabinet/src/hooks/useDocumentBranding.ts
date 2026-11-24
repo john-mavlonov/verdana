@@ -27,6 +27,7 @@ import {
   squareIconDataUri,
 } from '@/utils/favicon';
 import { readableTextOnHex } from './useThemeColors';
+import { stripBrandNameMarkup } from '@/utils/brandName';
 import { useTheme } from './useTheme';
 
 const FALLBACK_NAME = import.meta.env.VITE_APP_NAME || 'Cabinet';
@@ -160,7 +161,7 @@ export function useDocumentBranding(): void {
   const palette = colors ?? DEFAULT_THEME_COLORS;
   const accent = palette.accent;
   const background = isDark ? palette.darkBackground : palette.lightBackground;
-  const name = branding?.name.trim() || FALLBACK_NAME;
+  const name = (branding ? stripBrandNameMarkup(branding.name) : '').trim() || FALLBACK_NAME;
   const letter = branding?.logo_letter || FALLBACK_LOGO;
   const appliedTitleRef = useRef<string | null>(null);
 

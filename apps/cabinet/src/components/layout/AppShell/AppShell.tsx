@@ -8,6 +8,7 @@ import { useHaptic } from '@/platform';
 import { useTelegramSDK } from '@/hooks/useTelegramSDK';
 import { useHeaderHeight } from '@/hooks/useHeaderHeight';
 import { useBranding } from '@/hooks/useBranding';
+import { BrandName } from '@/components/BrandName';
 import { useScrollRestoration } from '@/hooks/useScrollRestoration';
 import { resetVirtualKeyboard } from '@/hooks/useVirtualKeyboard';
 import { isLogoPreloaded } from '@/api/branding';
@@ -37,7 +38,7 @@ export function AppShell({ children }: AppShellProps) {
     useTelegramSDK();
   const { mobileCss: headerHeight } = useHeaderHeight();
   const haptic = useHaptic();
-  const { appName, logoLetter, hasCustomLogo, logoUrl } = useBranding();
+  const { appName, logoLetter, hasCustomLogo, logoUrl, logoEnabled, fontFamily } = useBranding();
   useScrollRestoration();
   // Анимированный фон рендерит BackgroundHost в App (не перемонтируется при
   // смене роута) — здесь только регистрируем, что на этом роуте он нужен.
@@ -142,30 +143,39 @@ export function AppShell({ children }: AppShellProps) {
           {/* Logo */}
           <Link
             to="/"
-            className="flex shrink-0 items-center gap-2.5 justify-self-start"
+            className={cn(
+              'flex shrink-0 items-center justify-self-start',
+              logoEnabled ? 'gap-2.5' : 'gap-0',
+            )}
             onClick={handleNavClick}
           >
-            <div className="relative flex h-8 w-8 flex-shrink-0 items-center justify-center overflow-hidden rounded-lg bg-dark-800">
-              <span
-                className={cn(
-                  'absolute text-sm font-bold text-accent-400 transition-opacity duration-200',
-                  hasCustomLogo && isLogoPreloaded() ? 'opacity-0' : 'opacity-100',
-                )}
-              >
-                {logoLetter}
-              </span>
-              {hasCustomLogo && logoUrl && (
-                <img
-                  src={logoUrl}
-                  alt={appName || 'Logo'}
+            {logoEnabled && (
+              <div className="relative flex h-8 w-8 flex-shrink-0 items-center justify-center overflow-hidden rounded-lg bg-dark-800">
+                <span
                   className={cn(
-                    'absolute h-full w-full object-contain transition-opacity duration-200',
-                    isLogoPreloaded() ? 'opacity-100' : 'opacity-0',
+                    'absolute text-sm font-bold text-accent-400 transition-opacity duration-200',
+                    hasCustomLogo && isLogoPreloaded() ? 'opacity-0' : 'opacity-100',
                   )}
-                />
-              )}
-            </div>
-            <span className="text-base font-semibold text-dark-100">{appName}</span>
+                >
+                  {logoLetter}
+                </span>
+                {hasCustomLogo && logoUrl && (
+                  <img
+                    src={logoUrl}
+                    alt={appName || 'Logo'}
+                    className={cn(
+                      'absolute h-full w-full object-contain transition-opacity duration-200',
+                      isLogoPreloaded() ? 'opacity-100' : 'opacity-0',
+                    )}
+                  />
+                )}
+              </div>
+            )}
+            <BrandName
+              name={appName}
+              fontFamily={fontFamily}
+              className="text-base font-semibold text-dark-100"
+            />
           </Link>
 
           {/* Основные разделы кабинета; ссылка в админку остаётся отдельно. */}

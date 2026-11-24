@@ -36,6 +36,7 @@ import {
 } from './components/blocking';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { BackgroundHost } from './components/backgrounds/BackgroundHost';
+import { VideoBackgroundRenderer } from './components/backgrounds/VideoBackgroundRenderer';
 import { PermissionRoute } from '@/components/auth/PermissionRoute';
 import { RemountOnParam } from '@/components/RemountOnParam';
 import { saveReturnUrl } from './utils/token';
@@ -290,6 +291,8 @@ function App() {
 
   return (
     <>
+      {/* Видео действует и на публичных экранах; анимация остаётся привязана к AppShell. */}
+      <VideoBackgroundRenderer />
       {/* Живёт над <Routes>: анимация фона не перезапускается при навигации */}
       <BackgroundHost />
       <BlockingOverlay />

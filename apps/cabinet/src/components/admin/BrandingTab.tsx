@@ -7,6 +7,9 @@ import { LITE_MODE_QUERY_KEY, writeLiteModeHint } from '../../hooks/useLiteMode'
 import { UploadIcon, TrashIcon, PencilIcon, CheckIcon, CloseIcon } from './icons';
 import { Toggle } from './Toggle';
 import { BackgroundEditor } from './BackgroundEditor';
+import { VideoBackgroundEditor } from './VideoBackgroundEditor';
+import { BrandName } from '@/components/BrandName';
+import { BRAND_FONT_OPTIONS } from '@/utils/brandName';
 
 interface BrandingTabProps {
   accentColor?: string;
@@ -20,6 +23,7 @@ export function BrandingTab({ accentColor = '#3b82f6' }: BrandingTabProps) {
 
   const [editingName, setEditingName] = useState(false);
   const [newName, setNewName] = useState('');
+  const [newFontFamily, setNewFontFamily] = useState('inherit');
 
   // Queries
   const { data: branding } = useQuery({
@@ -65,6 +69,14 @@ export function BrandingTab({ accentColor = '#3b82f6' }: BrandingTabProps) {
       setCachedBranding(data);
       queryClient.invalidateQueries({ queryKey: ['branding'] });
       setEditingName(false);
+    },
+  });
+
+  const updateLogoVisibilityMutation = useMutation({
+    mutationFn: brandingApi.updateName,
+    onSuccess: (data) => {
+      setCachedBranding(data);
+      queryClient.setQueryData(['branding'], data);
     },
   });
 
@@ -161,7 +173,7 @@ export function BrandingTab({ accentColor = '#3b82f6' }: BrandingTabProps) {
           {t('admin.settings.logoAndName')}
         </h3>
 
-        <div className="flex items-start gap-6">
+        <div className="flex flex-col items-start gap-6 sm:flex-row">
           {/* Logo */}
           <div className="flex-shrink-0">
             <div
@@ -207,6 +219,22 @@ export function BrandingTab({ accentColor = '#3b82f6' }: BrandingTabProps) {
                 </button>
               )}
             </div>
+            <div className="mt-4 flex items-center gap-3">
+              <span className="text-sm text-dark-300">
+                {t('admin.settings.showLogo', 'Показывать логотип')}
+              </span>
+              <Toggle
+                checked={branding?.logo_enabled ?? true}
+                onChange={() =>
+                  branding &&
+                  updateLogoVisibilityMutation.mutate({
+                    name: branding.name,
+                    logo_enabled: !(branding.logo_enabled ?? true),
+                  })
+                }
+                disabled={!branding || updateLogoVisibilityMutation.isPending}
+              />
+            </div>
           </div>
 
           {/* Name. min-w-0: без него колонка росла по полю ввода, и кнопки ✓/✕
@@ -216,36 +244,85 @@ export function BrandingTab({ accentColor = '#3b82f6' }: BrandingTabProps) {
               {t('admin.settings.projectName')}
             </label>
             {editingName ? (
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  className="min-w-0 flex-1 rounded-xl border border-dark-600 bg-dark-700 px-4 py-2 text-dark-100 focus:border-accent-500 focus:outline-none"
-                  maxLength={50}
-                />
-                <button
-                  onClick={() => updateBrandingMutation.mutate(newName)}
-                  disabled={updateBrandingMutation.isPending}
-                  className="shrink-0 rounded-xl bg-accent-500 px-4 py-2 text-on-accent transition-colors hover:bg-accent-600 disabled:opacity-50"
-                >
-                  <CheckIcon />
-                </button>
-                <button
-                  onClick={() => setEditingName(false)}
-                  className="shrink-0 rounded-xl bg-dark-700 px-4 py-2 text-dark-300 transition-colors hover:bg-dark-600"
-                >
-                  <CloseIcon />
-                </button>
+              <div className="flex flex-col gap-3">
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
+                    aria-label={t('admin.settings.projectName')}
+                    className="min-w-0 flex-1 rounded-xl border border-dark-600 bg-dark-700 px-4 py-2 text-dark-100 focus:border-accent-500 focus:outline-none"
+                    maxLength={50}
+                  />
+                  <button
+                    onClick={() =>
+                      updateBrandingMutation.mutate({
+                        name: newName,
+                        font_family: newFontFamily,
+                      })
+                    }
+                    disabled={updateBrandingMutation.isPending}
+                    className="shrink-0 rounded-xl bg-accent-500 px-4 py-2 text-on-accent transition-colors hover:bg-accent-600 disabled:opacity-50"
+                    aria-label={t('common.save', 'Сохранить')}
+                  >
+                    <CheckIcon />
+                  </button>
+                  <button
+                    onClick={() => setEditingName(false)}
+                    className="shrink-0 rounded-xl bg-dark-700 px-4 py-2 text-dark-300 transition-colors hover:bg-dark-600"
+                    aria-label={t('common.cancel', 'Отмена')}
+                  >
+                    <CloseIcon />
+                  </button>
+                </div>
+                <label className="flex flex-col gap-2 text-sm font-medium text-dark-300">
+                  {t('admin.settings.brandFont', 'Шрифт проекта')}
+                  <select
+                    value={newFontFamily}
+                    onChange={(event) => setNewFontFamily(event.target.value)}
+                    className="rounded-xl border border-dark-600 bg-dark-700 px-4 py-2.5 text-dark-100 focus:border-accent-500 focus:outline-none"
+                  >
+                    {BRAND_FONT_OPTIONS.map((font) => (
+                      <option
+                        key={font.value}
+                        value={font.value}
+                        style={{ fontFamily: font.stack }}
+                      >
+                        {font.value === 'inherit'
+                          ? t('admin.settings.fontDefault', 'По умолчанию')
+                          : font.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <p className="text-xs leading-relaxed text-dark-400">
+                  {t(
+                    'admin.settings.brandColorSyntax',
+                    'Цветовые части: {#B8F2E6}Re{#FFA69E}mna{cyan}wave. Поддерживаются HEX и имена CSS-цветов.',
+                  )}
+                </p>
+                <div className="rounded-xl bg-dark-700/40 px-4 py-3">
+                  <span className="mb-1 block text-xs text-dark-400">
+                    {t('admin.settings.brandPreview', 'Предпросмотр')}
+                  </span>
+                  <BrandName
+                    name={newName || t('admin.settings.projectName')}
+                    fontFamily={newFontFamily}
+                    className="block text-xl font-semibold text-dark-100"
+                  />
+                </div>
               </div>
             ) : (
               <div className="flex min-w-0 items-center gap-2">
-                <span className="min-w-0 truncate text-lg text-dark-100">
-                  {branding?.name || t('admin.settings.notSpecified')}
-                </span>
+                <BrandName
+                  name={branding?.name || t('admin.settings.notSpecified')}
+                  fontFamily={branding?.font_family}
+                  className="min-w-0 truncate text-lg text-dark-100"
+                />
                 <button
                   onClick={() => {
                     setNewName(branding?.name ?? '');
+                    setNewFontFamily(branding?.font_family ?? 'inherit');
                     setEditingName(true);
                   }}
                   className="shrink-0 rounded-lg p-1.5 text-dark-400 transition-colors hover:bg-dark-700 hover:text-dark-200"
@@ -312,6 +389,7 @@ export function BrandingTab({ accentColor = '#3b82f6' }: BrandingTabProps) {
       {/* Animated Background Editor */}
       <div className="rounded-2xl border border-dark-700/50 bg-dark-800/50 p-6">
         <BackgroundEditor />
+        <VideoBackgroundEditor />
       </div>
 
       {/* Fullscreen & Email toggles */}
