@@ -61,7 +61,10 @@ export default defineConfig(({ mode }) => {
       port: 5173,
       host: true,
       // Vercel sandbox hostnames are ephemeral and change between workspaces.
-      allowedHosts: ['.vercel.run'],
+      allowedHosts: [
+        '.vercel.run',
+        'bedolaga-bot-setup-verdana-cabinet-mono-66714b35907f1762.v0.build',
+      ],
       proxy: {
         '/api': {
           target: 'http://localhost:8080',
