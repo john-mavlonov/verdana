@@ -24,6 +24,8 @@ export interface BrandingUpdate {
 export interface VideoBackgroundInfo {
   enabled: boolean;
   sound: boolean;
+  overlay_color: string;
+  overlay_opacity: number;
   has_video: boolean;
   video_url: string | null;
 }
@@ -257,7 +259,12 @@ export const brandingApi = {
     return response.data;
   },
 
-  updateVideoBackground: async (data: { enabled?: boolean; sound?: boolean }) => {
+  updateVideoBackground: async (data: {
+    enabled?: boolean;
+    sound?: boolean;
+    overlay_color?: string;
+    overlay_opacity?: number;
+  }): Promise<VideoBackgroundInfo> => {
     const response = await apiClient.patch<VideoBackgroundInfo>(
       '/cabinet/branding/video-background',
       data,

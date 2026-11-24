@@ -81,7 +81,7 @@ export default function InstallationGuide({
     (text: LocalizedText | undefined): string => {
       if (!text) return '';
       const lang = i18n.language || 'en';
-      return text[lang] || text['en'] || text['ru'] || Object.values(text)[0] || '';
+      return text[lang] || text.en || text.ru || Object.values(text)[0] || '';
     },
     [i18n.language],
   );
@@ -238,7 +238,7 @@ export default function InstallationGuide({
           </button>
         )}
         <h2 className="min-w-0 flex-1 text-lg font-bold text-dark-100">
-          {getBaseTranslation('installationGuideHeader', 'subscription.connection.title')}
+          {t('subscription.devicesSection', 'Устройства')}
         </h2>
         {mirrorSelector}
         {appConfig.subscriptionUrl && onOpenQR && (

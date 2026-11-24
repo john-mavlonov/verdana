@@ -1,5 +1,5 @@
-import type { CSSProperties } from 'react';
-import { getBrandFontStack, parseBrandName } from '@/utils/brandName';
+import { useEffect, type CSSProperties } from 'react';
+import { getBrandFontStack, loadBrandFont, parseBrandName } from '@/utils/brandName';
 
 interface BrandNameProps {
   name: string;
@@ -8,6 +8,7 @@ interface BrandNameProps {
 }
 
 export function BrandName({ name, fontFamily, className }: BrandNameProps) {
+  useEffect(() => loadBrandFont(fontFamily), [fontFamily]);
   const fontStack = getBrandFontStack(fontFamily);
   const style: CSSProperties | undefined = fontStack ? { fontFamily: fontStack } : undefined;
 

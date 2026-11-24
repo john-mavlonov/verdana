@@ -15,7 +15,6 @@ import { LiteRow, LiteRowGroup } from '@/components/lite/LiteRow';
 import { Skeleton, SkeletonGroup } from '@/components/ui/skeleton';
 import { API } from '@/config/constants';
 import { HomeQuickLinks } from '@/components/dashboard/HomeQuickLinks';
-import { HomeDevicesSection } from '@/components/dashboard/HomeDevicesSection';
 import { useFeatureFlags } from '@/hooks/useFeatureFlags';
 import { useCurrency } from '@/hooks/useCurrency';
 
@@ -286,9 +285,6 @@ export default function DashboardLite() {
         <HomeQuickLinks />
       </div>
 
-      <div className="mt-6">
-        <HomeDevicesSection />
-      </div>
       <div className="mt-2">
         <LitePromoSlot />
       </div>

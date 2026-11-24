@@ -30,7 +30,9 @@ ENV PATH="/app/.venv/bin:$PATH"
 # выпустить исправления системных пакетов (util-linux, zlib, PCRE2 в отчётах
 # Trivy). Ставим их на этапе сборки: иначе образ уезжает с дырами, которые в
 # апстриме уже закрыты, а сама база подтянется неизвестно когда.
-RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get upgrade -y && \
+    apt-get install -y --no-install-recommends ffmpeg && \
+    rm -rf /var/lib/apt/lists/*
 
 # Системные pip и setuptools базового образа приложению не нужны (зависимости в .venv), а Trivy
 # находит в них CVE (setuptools 70.3.0, msgpack внутри pip) — убираем из образа.

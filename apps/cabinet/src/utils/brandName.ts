@@ -1,4 +1,4 @@
-export const BRAND_FONT_OPTIONS = [
+const SYSTEM_FONT_OPTIONS = [
   { value: 'inherit', label: 'По умолчанию', stack: 'inherit' },
   { value: 'Arial', label: 'Arial', stack: 'Arial, sans-serif' },
   { value: 'Helvetica', label: 'Helvetica', stack: 'Helvetica, Arial, sans-serif' },
@@ -9,14 +9,161 @@ export const BRAND_FONT_OPTIONS = [
   { value: 'Tahoma', label: 'Tahoma', stack: 'Tahoma, sans-serif' },
   { value: 'Trebuchet MS', label: 'Trebuchet MS', stack: '"Trebuchet MS", sans-serif' },
   { value: 'system-ui', label: 'System UI', stack: 'system-ui, sans-serif' },
-  { value: 'Inter', label: 'Inter', stack: 'Inter, sans-serif' },
-  { value: 'Roboto', label: 'Roboto', stack: 'Roboto, sans-serif' },
-  { value: 'Open Sans', label: 'Open Sans', stack: '"Open Sans", sans-serif' },
-  { value: 'Lato', label: 'Lato', stack: 'Lato, sans-serif' },
-  { value: 'Montserrat', label: 'Montserrat', stack: 'Montserrat, sans-serif' },
-  { value: 'Manrope', label: 'Manrope', stack: 'Manrope, sans-serif' },
-  { value: 'Outfit', label: 'Outfit', stack: 'Outfit, sans-serif' },
-  { value: 'IBM Plex Mono', label: 'IBM Plex Mono', stack: '"IBM Plex Mono", monospace' },
+] as const;
+
+export const GOOGLE_BRAND_FONT_FAMILIES = [
+  'Inter',
+  'Roboto',
+  'Open Sans',
+  'Lato',
+  'Montserrat',
+  'Poppins',
+  'Oswald',
+  'Source Sans 3',
+  'Noto Sans',
+  'Raleway',
+  'Ubuntu',
+  'Nunito Sans',
+  'Merriweather',
+  'Playfair Display',
+  'Lora',
+  'PT Sans',
+  'PT Serif',
+  'Rubik',
+  'Work Sans',
+  'DM Sans',
+  'Fira Sans',
+  'Fira Code',
+  'IBM Plex Sans',
+  'IBM Plex Serif',
+  'IBM Plex Mono',
+  'Manrope',
+  'Outfit',
+  'Space Grotesk',
+  'Space Mono',
+  'JetBrains Mono',
+  'Source Code Pro',
+  'Plus Jakarta Sans',
+  'Libre Franklin',
+  'Libre Baskerville',
+  'Source Serif 4',
+  'Crimson Pro',
+  'EB Garamond',
+  'Cormorant Garamond',
+  'Bitter',
+  'Spectral',
+  'Cardo',
+  'Arvo',
+  'Cabin',
+  'Karla',
+  'Mulish',
+  'Quicksand',
+  'Comfortaa',
+  'Josefin Sans',
+  'Barlow',
+  'Barlow Condensed',
+  'Archivo',
+  'Asap',
+  'Assistant',
+  'Hind',
+  'Heebo',
+  'Oxygen',
+  'PT Mono',
+  'Inconsolata',
+  'Red Hat Display',
+  'Red Hat Text',
+  'Dosis',
+  'Titillium Web',
+  'Exo 2',
+  'Rajdhani',
+  'Sora',
+  'Urbanist',
+  'Albert Sans',
+  'Figtree',
+  'Onest',
+  'Instrument Sans',
+  'Geist',
+  'Anton',
+  'Bebas Neue',
+  'Bree Serif',
+  'Cairo',
+  'Catamaran',
+  'Chakra Petch',
+  'Cinzel',
+  'Dancing Script',
+  'DM Mono',
+  'DM Serif Display',
+  'Domine',
+  'Encode Sans',
+  'Epilogue',
+  'Frank Ruhl Libre',
+  'Gabarito',
+  'Golos Text',
+  'IBM Plex Sans Condensed',
+  'Inria Sans',
+  'Inter Tight',
+  'Kanit',
+  'Kumbh Sans',
+  'League Spartan',
+  'Lexend',
+  'M PLUS 1',
+  'M PLUS Rounded 1c',
+  'Merriweather Sans',
+  'Newsreader',
+  'Nunito',
+  'Overpass',
+] as const;
+
+const SERIF_GOOGLE_FONTS = new Set([
+  'Merriweather',
+  'Playfair Display',
+  'Lora',
+  'PT Serif',
+  'IBM Plex Serif',
+  'Libre Baskerville',
+  'Source Serif 4',
+  'Crimson Pro',
+  'EB Garamond',
+  'Cormorant Garamond',
+  'Bitter',
+  'Spectral',
+  'Cardo',
+  'Arvo',
+  'Bree Serif',
+  'Cinzel',
+  'DM Serif Display',
+  'Domine',
+  'Frank Ruhl Libre',
+  'Newsreader',
+]);
+
+const MONO_GOOGLE_FONTS = new Set([
+  'Fira Code',
+  'IBM Plex Mono',
+  'Space Mono',
+  'JetBrains Mono',
+  'Source Code Pro',
+  'PT Mono',
+  'Inconsolata',
+  'DM Mono',
+]);
+
+export const BRAND_FONT_OPTIONS = [
+  ...SYSTEM_FONT_OPTIONS,
+  ...GOOGLE_BRAND_FONT_FAMILIES.map((value) => {
+    const familyName = value.includes(' ') ? `"${value}"` : value;
+    const category = SERIF_GOOGLE_FONTS.has(value)
+      ? 'serif'
+      : MONO_GOOGLE_FONTS.has(value)
+        ? 'monospace'
+        : 'sans-serif';
+    return {
+      value,
+      label: value,
+      stack: `${familyName}, ${category}`,
+      googleFont: true as const,
+    };
+  }),
 ] as const;
 
 const CSS_COLOR_NAMES = new Set(
@@ -65,4 +212,20 @@ export function stripBrandNameMarkup(name: string): string {
 
 export function getBrandFontStack(fontFamily: string | undefined): string | undefined {
   return BRAND_FONT_OPTIONS.find((font) => font.value === fontFamily)?.stack;
+}
+
+export function loadBrandFont(fontFamily: string | undefined): void {
+  if (typeof document === 'undefined' || !fontFamily) return;
+  const font = BRAND_FONT_OPTIONS.find((option) => option.value === fontFamily);
+  if (!font || !('googleFont' in font) || !font.googleFont) return;
+
+  const fontId = `cabinet-brand-font-${fontFamily.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+  if (document.getElementById(fontId)) return;
+
+  const stylesheet = document.createElement('link');
+  stylesheet.id = fontId;
+  stylesheet.rel = 'stylesheet';
+  stylesheet.href = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(fontFamily).replace(/%20/g, '+')}&display=swap`;
+  stylesheet.crossOrigin = 'anonymous';
+  document.head.append(stylesheet);
 }

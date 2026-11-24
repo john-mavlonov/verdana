@@ -19,7 +19,6 @@ import TrialOfferCard from '../components/dashboard/TrialOfferCard';
 import ReminderCards from '../components/dashboard/ReminderCards';
 import StatsGrid from '../components/dashboard/StatsGrid';
 import { HomeQuickLinks } from '../components/dashboard/HomeQuickLinks';
-import { HomeDevicesSection } from '../components/dashboard/HomeDevicesSection';
 import { giftApi } from '../api/gift';
 import PendingGiftCard from '../components/dashboard/PendingGiftCard';
 import SubscriptionListCard from '../components/subscription/SubscriptionListCard';
@@ -388,7 +387,6 @@ export default function Dashboard() {
         refLoading={refLoading}
       />
       <HomeQuickLinks />
-      <HomeDevicesSection />
 
       {/* Promo Offers */}
       <PromoOffersSection />

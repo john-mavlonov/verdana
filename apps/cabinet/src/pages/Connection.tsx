@@ -16,6 +16,7 @@ import { isHappCryptolinkMode, resolveConnectionUrlForUi } from '../utils/connec
 import { useAuthStore } from '../store/auth';
 import type { AppConfig, RemnawavePlatformData } from '../types';
 import InstallationGuide from '../components/connection/InstallationGuide';
+import { HomeDevicesSection } from '@/components/dashboard/HomeDevicesSection';
 import { Skeleton, SkeletonGroup } from '@/components/ui/skeleton';
 
 export default function Connection() {
@@ -233,7 +234,7 @@ export default function Connection() {
     return (
       <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
         <h3 className="mb-2 text-xl font-bold text-dark-100">
-          {t('subscription.connection.title')}
+          {t('subscription.devicesSection', 'Устройства')}
         </h3>
         <p className="mb-4 text-dark-400">{t('subscription.connection.noSubscription')}</p>
         <button onClick={handleGoBack} className="btn-primary px-6 py-2">
@@ -244,14 +245,17 @@ export default function Connection() {
   }
 
   return (
-    <InstallationGuide
-      mirrorSelector={<MirrorSelector selection={mirrorSelection} />}
-      appConfig={appConfig}
-      onOpenDeepLink={openDeepLink}
-      isTelegramWebApp={isTelegramWebApp}
-      onGoBack={handleGoBack}
-      onOpenQR={handleOpenQR}
-      username={user?.username ?? undefined}
-    />
+    <div className="space-y-6">
+      <HomeDevicesSection />
+      <InstallationGuide
+        mirrorSelector={<MirrorSelector selection={mirrorSelection} />}
+        appConfig={appConfig}
+        onOpenDeepLink={openDeepLink}
+        isTelegramWebApp={isTelegramWebApp}
+        onGoBack={handleGoBack}
+        onOpenQR={handleOpenQR}
+        username={user?.username ?? undefined}
+      />
+    </div>
   );
 }

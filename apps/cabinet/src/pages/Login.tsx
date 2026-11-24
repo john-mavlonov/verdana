@@ -27,6 +27,7 @@ import { saveOAuthState } from '../utils/oauth';
 import { getPendingReferralCode } from '../utils/referral';
 import { UsersIcon, EmailIcon, RefreshIcon, ChevronDownIcon } from '@/components/icons';
 import { CheckEmailCard } from '@/components/auth/CheckEmailCard';
+import { BrandName } from '@/components/BrandName';
 import LegalFooter from '../components/LegalFooter';
 import LegalConsent from '../components/LegalConsent';
 import LegalConsentGate from '../components/LegalConsentGate';
@@ -182,6 +183,7 @@ export default function Login() {
   };
 
   const appName = branding ? branding.name : import.meta.env.VITE_APP_NAME || 'VPN';
+  const fontFamily = branding?.font_family || 'inherit';
   const appLogo = branding?.logo_letter || import.meta.env.VITE_APP_LOGO || 'V';
   const [logoUrl, setLogoUrl] = useState<string | null>(() =>
     branding ? brandingApi.getLogoUrl(branding) : null,
@@ -447,7 +449,11 @@ export default function Login() {
               />
             )}
           </div>
-          {appName && <h1 className="text-2xl font-bold text-dark-50">{appName}</h1>}
+          {appName && (
+            <h1 className="text-2xl font-bold text-dark-50">
+              <BrandName name={appName} fontFamily={fontFamily} />
+            </h1>
+          )}
 
           {/* Referral Banner */}
           {referralCode && isEmailAuthEnabled && (

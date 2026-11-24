@@ -5,6 +5,8 @@ import hashlib
 import json
 import os
 import re
+import shutil
+import uuid
 from pathlib import Path
 from typing import Literal
 
@@ -134,11 +136,117 @@ BRAND_FONT_FAMILIES = {
     'Outfit',
     'IBM Plex Mono',
 }
+BRAND_FONT_FAMILIES.update(
+    {
+        'Inter',
+        'Roboto',
+        'Open Sans',
+        'Lato',
+        'Montserrat',
+        'Poppins',
+        'Oswald',
+        'Source Sans 3',
+        'Noto Sans',
+        'Raleway',
+        'Ubuntu',
+        'Nunito Sans',
+        'Merriweather',
+        'Playfair Display',
+        'Lora',
+        'PT Sans',
+        'PT Serif',
+        'Rubik',
+        'Work Sans',
+        'DM Sans',
+        'Fira Sans',
+        'Fira Code',
+        'IBM Plex Sans',
+        'IBM Plex Serif',
+        'IBM Plex Mono',
+        'Manrope',
+        'Outfit',
+        'Space Grotesk',
+        'Space Mono',
+        'JetBrains Mono',
+        'Source Code Pro',
+        'Plus Jakarta Sans',
+        'Libre Franklin',
+        'Libre Baskerville',
+        'Source Serif 4',
+        'Crimson Pro',
+        'EB Garamond',
+        'Cormorant Garamond',
+        'Bitter',
+        'Spectral',
+        'Cardo',
+        'Arvo',
+        'Cabin',
+        'Karla',
+        'Mulish',
+        'Quicksand',
+        'Comfortaa',
+        'Josefin Sans',
+        'Barlow',
+        'Barlow Condensed',
+        'Archivo',
+        'Asap',
+        'Assistant',
+        'Hind',
+        'Heebo',
+        'Oxygen',
+        'PT Mono',
+        'Inconsolata',
+        'Red Hat Display',
+        'Red Hat Text',
+        'Dosis',
+        'Titillium Web',
+        'Exo 2',
+        'Rajdhani',
+        'Sora',
+        'Urbanist',
+        'Albert Sans',
+        'Figtree',
+        'Onest',
+        'Instrument Sans',
+        'Geist',
+        'Anton',
+        'Bebas Neue',
+        'Bree Serif',
+        'Cairo',
+        'Catamaran',
+        'Chakra Petch',
+        'Cinzel',
+        'Dancing Script',
+        'DM Mono',
+        'DM Serif Display',
+        'Domine',
+        'Encode Sans',
+        'Epilogue',
+        'Frank Ruhl Libre',
+        'Gabarito',
+        'Golos Text',
+        'IBM Plex Sans Condensed',
+        'Inria Sans',
+        'Inter Tight',
+        'Kanit',
+        'Kumbh Sans',
+        'League Spartan',
+        'Lexend',
+        'M PLUS 1',
+        'M PLUS Rounded 1c',
+        'Merriweather Sans',
+        'Newsreader',
+        'Nunito',
+        'Overpass',
+    }
+)
 
 
 class VideoBackgroundResponse(BaseModel):
     enabled: bool = False
     sound: bool = False
+    overlay_color: str = '#000000'
+    overlay_opacity: int = Field(default=0, ge=0, le=100)
     has_video: bool = False
     video_url: str | None = None
 
@@ -146,6 +254,15 @@ class VideoBackgroundResponse(BaseModel):
 class VideoBackgroundUpdate(BaseModel):
     enabled: bool | None = None
     sound: bool | None = None
+    overlay_color: str | None = None
+    overlay_opacity: int | None = Field(default=None, ge=0, le=100, strict=True)
+
+    @field_validator('overlay_color')
+    @classmethod
+    def validate_overlay_color(cls, value: str | None) -> str | None:
+        if value is not None and not re.fullmatch(r'#[0-9a-fA-F]{6}', value):
+            raise ValueError('Overlay color must be a six-digit hex value')
+        return value
 
 
 class ThemeColorsResponse(BaseModel):
@@ -994,9 +1111,11 @@ VIDEO_BACKGROUND_TYPES = {
 }
 VIDEO_BACKGROUND_MEDIA_TYPES = {extension: media_type for extension, media_type in VIDEO_BACKGROUND_TYPES.values()}
 MAX_VIDEO_BACKGROUND_SIZE = 100 * 1024 * 1024
+VIDEO_BACKGROUND_OPTIMIZED_NAME = 'video-background-optimized.mp4'
+_VIDEO_BACKGROUND_OPTIMIZE_LOCK = asyncio.Lock()
 
 
-def _video_background_path() -> Path | None:
+def _source_video_background_path() -> Path | None:
     for extension in ('.mp4', '.webm', '.ogv'):
         path = BRANDING_DIR / f'video-background{extension}'
         if path.is_file():
@@ -1004,20 +1123,149 @@ def _video_background_path() -> Path | None:
     return None
 
 
-async def _video_background_settings(db: AsyncSession) -> dict[str, bool]:
+def _video_background_path() -> Path | None:
+    source = _source_video_background_path()
+    optimized = BRANDING_DIR / VIDEO_BACKGROUND_OPTIMIZED_NAME
+    if optimized.is_file():
+        if source is None:
+            return optimized
+        try:
+            if optimized.stat().st_mtime_ns >= source.stat().st_mtime_ns:
+                return optimized
+        except OSError:
+            pass
+    return source
+
+
+async def _ensure_optimized_video_background() -> Path | None:
+    optimized_path = BRANDING_DIR / VIDEO_BACKGROUND_OPTIMIZED_NAME
+    current = await asyncio.to_thread(_video_background_path)
+    source = await asyncio.to_thread(_source_video_background_path)
+    if source is None:
+        return current
+    if current == optimized_path:
+        return current
+
+    ffmpeg = shutil.which('ffmpeg')
+    if not ffmpeg:
+        return source
+
+    async with _VIDEO_BACKGROUND_OPTIMIZE_LOCK:
+        current = await asyncio.to_thread(_video_background_path)
+        source = await asyncio.to_thread(_source_video_background_path)
+        if source is None:
+            return current
+        if current == optimized_path:
+            return current
+
+        temporary_path = BRANDING_DIR / f'.video-background-{uuid.uuid4().hex}.mp4'
+        process: asyncio.subprocess.Process | None = None
+        try:
+            source_stat = await asyncio.to_thread(source.stat)
+            process = await asyncio.create_subprocess_exec(
+                ffmpeg,
+                '-hide_banner',
+                '-loglevel',
+                'error',
+                '-y',
+                '-i',
+                str(source),
+                '-vf',
+                'scale=w=min(iw\\,1280):h=min(ih\\,1280):force_original_aspect_ratio=decrease:force_divisible_by=2,fps=30',
+                '-map',
+                '0:v:0',
+                '-map',
+                '0:a:0?',
+                '-c:v',
+                'libx264',
+                '-preset',
+                'veryfast',
+                '-crf',
+                '26',
+                '-maxrate',
+                '2500k',
+                '-bufsize',
+                '5000k',
+                '-threads',
+                '2',
+                '-pix_fmt',
+                'yuv420p',
+                '-c:a',
+                'aac',
+                '-b:a',
+                '96k',
+                '-movflags',
+                '+faststart',
+                str(temporary_path),
+                stdout=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            try:
+                _, stderr = await asyncio.wait_for(process.communicate(), timeout=90)
+            except TimeoutError:
+                process.kill()
+                await process.communicate()
+                logger.warning('Cabinet background video optimization timed out')
+                return source
+
+            if process.returncode != 0:
+                logger.warning(
+                    'Cabinet background video optimization failed',
+                    error=(stderr or b'').decode('utf-8', errors='replace')[-1000:],
+                )
+                return source
+
+            temporary_size = await asyncio.to_thread(
+                lambda: temporary_path.stat().st_size if temporary_path.is_file() else 0,
+            )
+            source_size = source_stat.st_size
+            current_source_mtime = await asyncio.to_thread(
+                lambda: source.stat().st_mtime_ns if source.is_file() else None,
+            )
+            if temporary_size <= 0 or temporary_size >= source_size or current_source_mtime != source_stat.st_mtime_ns:
+                return await asyncio.to_thread(_video_background_path)
+
+            await asyncio.to_thread(os.replace, temporary_path, optimized_path)
+            logger.info(
+                'Optimized cabinet background video',
+                original_size=source_size,
+                optimized_size=temporary_size,
+            )
+            return optimized_path
+        except OSError as error:
+            logger.warning('Cabinet background video optimization unavailable', error=str(error))
+            return source
+        finally:
+            if temporary_path.exists():
+                await asyncio.to_thread(temporary_path.unlink, missing_ok=True)
+
+
+async def _video_background_settings(db: AsyncSession) -> dict[str, bool | str | int]:
     raw = await get_setting_value(db, VIDEO_BACKGROUND_SETTINGS_KEY)
     try:
         values = json.loads(raw) if raw else {}
+        if not isinstance(values, dict):
+            values = {}
     except (json.JSONDecodeError, TypeError):
         values = {}
+
+    overlay_color = values.get('overlay_color')
+    if not isinstance(overlay_color, str) or not re.fullmatch(r'#[0-9a-fA-F]{6}', overlay_color):
+        overlay_color = '#000000'
+    overlay_opacity = values.get('overlay_opacity', 0)
+    if type(overlay_opacity) is not int or not 0 <= overlay_opacity <= 100:
+        overlay_opacity = 0
+
     return {
         'enabled': bool(values.get('enabled', False)),
         'sound': bool(values.get('sound', False)),
+        'overlay_color': overlay_color,
+        'overlay_opacity': overlay_opacity,
     }
 
 
 async def _video_background_response(db: AsyncSession) -> VideoBackgroundResponse:
-    path = await asyncio.to_thread(_video_background_path)
+    path = await _ensure_optimized_video_background()
     settings_value = await _video_background_settings(db)
     video_url = None
     if path is not None:
@@ -1038,15 +1286,18 @@ async def get_video_background(db: AsyncSession = Depends(get_cabinet_db)):
 
 @router.get('/video-background/file')
 async def get_video_background_file():
-    """Serve the uploaded cabinet video; independent from the Telegram start video."""
-    path = await asyncio.to_thread(_video_background_path)
+    """Serve the optimized cabinet video; independent from the Telegram start video."""
+    path = await _ensure_optimized_video_background()
     if path is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='No background video set')
     media_type = VIDEO_BACKGROUND_MEDIA_TYPES[path.suffix]
     return FileResponse(
         path,
         media_type=media_type,
-        headers={'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff'},
+        headers={
+            'Cache-Control': 'public, max-age=31536000, immutable',
+            'X-Content-Type-Options': 'nosniff',
+        },
     )
 
 
@@ -1095,7 +1346,7 @@ async def upload_video_background(
     temporary_path = BRANDING_DIR / f'.video-background{extension}.uploading'
     await asyncio.to_thread(temporary_path.write_bytes, content)
     await asyncio.to_thread(os.replace, temporary_path, video_path)
-    for old_file in await asyncio.to_thread(lambda: list(BRANDING_DIR.glob('video-background.*'))):
+    for old_file in await asyncio.to_thread(lambda: list(BRANDING_DIR.glob('video-background*'))):
         if old_file != video_path:
             await asyncio.to_thread(old_file.unlink)
     logger.info('Admin uploaded cabinet video background', telegram_id=admin.telegram_id, size=len(content))
@@ -1107,9 +1358,20 @@ async def delete_video_background(
     admin: User = Depends(require_permission('settings:edit')),
     db: AsyncSession = Depends(get_cabinet_db),
 ):
-    for old_file in await asyncio.to_thread(lambda: list(BRANDING_DIR.glob('video-background.*'))):
+    for old_file in await asyncio.to_thread(lambda: list(BRANDING_DIR.glob('video-background*'))):
         await asyncio.to_thread(old_file.unlink)
-    await set_setting_value(db, VIDEO_BACKGROUND_SETTINGS_KEY, json.dumps({'enabled': False, 'sound': False}))
+    await set_setting_value(
+        db,
+        VIDEO_BACKGROUND_SETTINGS_KEY,
+        json.dumps(
+            {
+                'enabled': False,
+                'sound': False,
+                'overlay_color': '#000000',
+                'overlay_opacity': 0,
+            }
+        ),
+    )
     logger.info('Admin deleted cabinet video background', telegram_id=admin.telegram_id)
     return await _video_background_response(db)
 

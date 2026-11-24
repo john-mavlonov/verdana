@@ -1,5 +1,12 @@
-import { describe, expect, it } from 'vitest';
-import { getBrandFontStack, parseBrandName, stripBrandNameMarkup } from './brandName';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  BRAND_FONT_OPTIONS,
+  GOOGLE_BRAND_FONT_FAMILIES,
+  getBrandFontStack,
+  loadBrandFont,
+  parseBrandName,
+  stripBrandNameMarkup,
+} from './brandName';
 
 describe('brand name formatting', () => {
   it('parses CSS hex and named colors into separate text segments', () => {
@@ -23,5 +30,39 @@ describe('brand name formatting', () => {
   it('provides a loaded font stack for saved choices', () => {
     expect(getBrandFontStack('Inter')).toBe('Inter, sans-serif');
     expect(getBrandFontStack('unknown-family')).toBeUndefined();
+  });
+
+  it('offers exactly 100 unique Google Fonts in addition to system fallbacks', () => {
+    expect(GOOGLE_BRAND_FONT_FAMILIES).toHaveLength(100);
+    expect(new Set(GOOGLE_BRAND_FONT_FAMILIES).size).toBe(100);
+    expect(BRAND_FONT_OPTIONS.some((font) => font.value === 'Space Grotesk')).toBe(true);
+  });
+
+  it('loads only the selected Google Font stylesheet once', () => {
+    const links = new Map<
+      string,
+      { id: string; rel: string; href: string; crossOrigin: string | null }
+    >();
+    const fakeDocument = {
+      getElementById: (id: string) => links.get(id) ?? null,
+      createElement: () => ({ id: '', rel: '', href: '', crossOrigin: null as string | null }),
+      head: {
+        append: (link: { id: string; rel: string; href: string; crossOrigin: string | null }) => {
+          links.set(link.id, link);
+        },
+      },
+    };
+    vi.stubGlobal('document', fakeDocument);
+
+    try {
+      loadBrandFont('Space Grotesk');
+      loadBrandFont('Space Grotesk');
+
+      const link = links.get('cabinet-brand-font-space-grotesk');
+      expect(link?.href).toContain('family=Space+Grotesk');
+      expect(links.size).toBe(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
