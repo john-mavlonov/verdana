@@ -13,6 +13,7 @@ import { getPendingCampaignSlug } from '../utils/campaign';
 import { copyToClipboard } from '../utils/clipboard';
 import { isEndpointMissingError } from '../utils/api-error';
 import { AuthStorageError } from '../utils/token';
+import { safeSession } from '../utils/safeStorage';
 import { useLegalConsentGate } from '../hooks/useLegalConsentGate';
 import LegalConsentGate from './LegalConsentGate';
 
@@ -37,6 +38,64 @@ function getDeepLinkErrorMessage(error: unknown, t: TFunction): string {
   return t('auth.loginFailed');
 }
 
+const PENDING_DEEP_LINK_AUTH_KEY = 'cabinet:pending-telegram-deep-link';
+const DEEP_LINK_TOKEN_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
+const TELEGRAM_USERNAME_PATTERN = /^[A-Za-z0-9_]{5,32}$/;
+
+interface PendingDeepLinkAuth {
+  token: string;
+  botUsername: string;
+  campaignSlug: string | null;
+  expiresAt: number;
+}
+
+function clearPendingDeepLinkAuth(): void {
+  safeSession.removeItem(PENDING_DEEP_LINK_AUTH_KEY);
+}
+
+function readPendingDeepLinkAuth(): PendingDeepLinkAuth | null {
+  const raw = safeSession.getItem(PENDING_DEEP_LINK_AUTH_KEY);
+  if (!raw) return null;
+
+  try {
+    const value = JSON.parse(raw) as Partial<PendingDeepLinkAuth> | null;
+    if (
+      !value ||
+      typeof value.token !== 'string' ||
+      !DEEP_LINK_TOKEN_PATTERN.test(value.token) ||
+      typeof value.botUsername !== 'string' ||
+      !TELEGRAM_USERNAME_PATTERN.test(value.botUsername) ||
+      typeof value.expiresAt !== 'number' ||
+      !Number.isFinite(value.expiresAt) ||
+      value.expiresAt <= Date.now() ||
+      (value.campaignSlug !== null && typeof value.campaignSlug !== 'string')
+    ) {
+      clearPendingDeepLinkAuth();
+      return null;
+    }
+
+    return {
+      token: value.token,
+      botUsername: value.botUsername,
+      campaignSlug: value.campaignSlug,
+      expiresAt: value.expiresAt,
+    };
+  } catch {
+    clearPendingDeepLinkAuth();
+    return null;
+  }
+}
+
+function persistPendingDeepLinkAuth(pending: PendingDeepLinkAuth): boolean {
+  if (
+    !DEEP_LINK_TOKEN_PATTERN.test(pending.token) ||
+    !TELEGRAM_USERNAME_PATTERN.test(pending.botUsername)
+  ) {
+    return false;
+  }
+  return safeSession.setJson(PENDING_DEEP_LINK_AUTH_KEY, pending);
+}
+
 export default function TelegramLoginButton({ referralCode }: TelegramLoginButtonProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -49,16 +108,21 @@ export default function TelegramLoginButton({ referralCode }: TelegramLoginButto
   // «ознакомлен». Гейт помнит, какой вход (OIDC или виджет) повторить.
   const consent = useLegalConsentGate();
   const [scriptFailed, setScriptFailed] = useState(false);
+  const [restoredDeepLink] = useState(readPendingDeepLinkAuth);
   // Lets the user opt into deep-link auth manually, without waiting for the
   // Telegram widget script to fail. See #<issue-number>.
-  const [manualDeepLink, setManualDeepLink] = useState(false);
+  const [manualDeepLink, setManualDeepLink] = useState(() => Boolean(restoredDeepLink));
   const showDeepLinkUI = scriptFailed || manualDeepLink;
   const loginWithTelegramOIDC = useAuthStore((s) => s.loginWithTelegramOIDC);
 
   // Deep link auth state
-  const [deepLinkToken, setDeepLinkToken] = useState<string | null>(null);
-  const [deepLinkBotUsername, setDeepLinkBotUsername] = useState<string>('');
-  const [deepLinkPolling, setDeepLinkPolling] = useState(false);
+  const [deepLinkToken, setDeepLinkToken] = useState<string | null>(
+    () => restoredDeepLink?.token ?? null,
+  );
+  const [deepLinkBotUsername, setDeepLinkBotUsername] = useState<string>(
+    () => restoredDeepLink?.botUsername ?? '',
+  );
+  const [deepLinkPolling, setDeepLinkPolling] = useState(() => Boolean(restoredDeepLink));
   const [deepLinkError, setDeepLinkError] = useState('');
   const [copied, setCopied] = useState(false);
   const pollTimeoutRef = useRef<ReturnType<typeof setTimeout>>(null);
@@ -72,8 +136,8 @@ export default function TelegramLoginButton({ referralCode }: TelegramLoginButto
   const loginWithDeepLink = useAuthStore((s) => s.loginWithDeepLink);
 
   // Capture campaign slug once on mount (before any retry clears it)
-  const capturedCampaignRef = useRef<string | null>(null);
-  const codesConsumedRef = useRef(false);
+  const capturedCampaignRef = useRef<string | null>(restoredDeepLink?.campaignSlug ?? null);
+  const codesConsumedRef = useRef(Boolean(restoredDeepLink));
 
   const { data: widgetConfig } = useQuery<TelegramWidgetConfig>({
     queryKey: ['telegram-widget-config'],
@@ -82,7 +146,10 @@ export default function TelegramLoginButton({ referralCode }: TelegramLoginButto
   });
 
   const botUsername =
-    widgetConfig?.bot_username || import.meta.env.VITE_TELEGRAM_BOT_USERNAME || '';
+    restoredDeepLink?.botUsername ||
+    widgetConfig?.bot_username ||
+    import.meta.env.VITE_TELEGRAM_BOT_USERNAME ||
+    '';
   const isOIDC = Boolean(widgetConfig?.oidc_enabled && widgetConfig?.oidc_client_id);
 
   // OIDC callback handler
@@ -295,6 +362,7 @@ export default function TelegramLoginButton({ referralCode }: TelegramLoginButto
     loginWithTelegramWidget,
     navigate,
     handleScriptFailed,
+    t,
   ]);
 
   // Deep link auth: request token and start polling with recursive setTimeout
@@ -303,6 +371,7 @@ export default function TelegramLoginButton({ referralCode }: TelegramLoginButto
     tokenRequestInFlightRef.current = true;
     pendingLoggedRef.current = false;
     const flowId = ++deepLinkFlowRef.current;
+    clearPendingDeepLinkAuth();
     setDeepLinkError('');
     console.info('[auth:telegram-bot]', 'token-request-started');
 
@@ -331,9 +400,21 @@ export default function TelegramLoginButton({ referralCode }: TelegramLoginButto
       const response = await authApi.requestDeepLinkToken();
       if (!mountedRef.current || flowId !== deepLinkFlowRef.current) return;
       const { token, bot_username, expires_in } = response;
+      const resolvedBotUsername = bot_username || botUsername;
+      const persisted = persistPendingDeepLinkAuth({
+        token,
+        botUsername: resolvedBotUsername,
+        campaignSlug: capturedCampaign,
+        expiresAt: Date.now() + (expires_in || 300) * 1000,
+      });
+      if (!persisted) {
+        clearPendingDeepLinkAuth();
+        setDeepLinkError(t('auth.storageUnavailable'));
+        return;
+      }
       console.info('[auth:telegram-bot]', 'token-issued');
       setDeepLinkToken(token);
-      setDeepLinkBotUsername(bot_username || botUsername);
+      setDeepLinkBotUsername(resolvedBotUsername);
       setDeepLinkPolling(true);
 
       // Recursive setTimeout prevents overlapping async calls
@@ -347,6 +428,7 @@ export default function TelegramLoginButton({ referralCode }: TelegramLoginButto
         try {
           await loginWithDeepLink(token, capturedCampaign);
           if (flowId !== deepLinkFlowRef.current) return;
+          clearPendingDeepLinkAuth();
           console.info('[auth:telegram-bot]', 'telegram-confirmed');
           if (expireTimeoutRef.current) {
             clearTimeout(expireTimeoutRef.current);
@@ -368,6 +450,7 @@ export default function TelegramLoginButton({ referralCode }: TelegramLoginButto
               return;
             }
             if (err.response?.status === 410) {
+              clearPendingDeepLinkAuth();
               if (expireTimeoutRef.current) {
                 clearTimeout(expireTimeoutRef.current);
                 expireTimeoutRef.current = null;
@@ -402,6 +485,7 @@ export default function TelegramLoginButton({ referralCode }: TelegramLoginButto
             pollTimeoutRef.current = null;
           }
           if (mountedRef.current && !useAuthStore.getState().isAuthenticated) {
+            clearPendingDeepLinkAuth();
             setDeepLinkPolling(false);
             setDeepLinkToken(null);
             setDeepLinkError(t('auth.deepLinkExpired'));
@@ -423,7 +507,7 @@ export default function TelegramLoginButton({ referralCode }: TelegramLoginButto
   // Auto-start deep link auth when script fails OR the user opts in manually
   // (with cancellation for Strict Mode)
   useEffect(() => {
-    if (showDeepLinkUI && !deepLinkToken && !deepLinkPolling) {
+    if (showDeepLinkUI && !deepLinkToken && !deepLinkPolling && !deepLinkError) {
       let cancelled = false;
       const start = async () => {
         if (!cancelled) await startDeepLinkAuth();
@@ -433,76 +517,108 @@ export default function TelegramLoginButton({ referralCode }: TelegramLoginButto
         cancelled = true;
       };
     }
-  }, [showDeepLinkUI, deepLinkToken, deepLinkPolling, startDeepLinkAuth]);
+  }, [showDeepLinkUI, deepLinkToken, deepLinkPolling, deepLinkError, startDeepLinkAuth]);
 
   // Resume polling immediately when user returns to the page (e.g. after confirming in Telegram)
   // Browsers throttle setTimeout in background tabs, so polling may have stalled.
   useEffect(() => {
     if (!deepLinkPolling || !deepLinkToken) return;
 
-    const handleVisibilityChange = () => {
-      const flowId = deepLinkFlowRef.current;
-      if (document.visibilityState !== 'visible' || !mountedRef.current) return;
+    const flowId = deepLinkFlowRef.current;
+    const capturedCampaign = capturedCampaignRef.current;
+    const immediatePoll = async () => {
+      if (!mountedRef.current || flowId !== deepLinkFlowRef.current || pollInFlightRef.current) {
+        return;
+      }
+      pollInFlightRef.current = true;
+      try {
+        await loginWithDeepLink(deepLinkToken, capturedCampaign);
+        if (flowId !== deepLinkFlowRef.current) return;
+        clearPendingDeepLinkAuth();
+        console.info('[auth:telegram-bot]', 'telegram-confirmed');
+        if (expireTimeoutRef.current) {
+          clearTimeout(expireTimeoutRef.current);
+          expireTimeoutRef.current = null;
+        }
+        if (mountedRef.current) {
+          setDeepLinkPolling(false);
+          navigate('/');
+        }
+      } catch (err: unknown) {
+        if (!mountedRef.current || flowId !== deepLinkFlowRef.current) return;
+        if (isAxiosError(err)) {
+          if (err.response?.status === 202) {
+            if (!pendingLoggedRef.current) {
+              console.info('[auth:telegram-bot]', 'confirmation-pending');
+              pendingLoggedRef.current = true;
+            }
+            pollTimeoutRef.current = setTimeout(() => {
+              pollTimeoutRef.current = null;
+              void immediatePoll();
+            }, DEEPLINK_POLL_INTERVAL_MS);
+            return;
+          }
+          if (err.response?.status === 410) {
+            clearPendingDeepLinkAuth();
+            if (expireTimeoutRef.current) {
+              clearTimeout(expireTimeoutRef.current);
+              expireTimeoutRef.current = null;
+            }
+            setDeepLinkPolling(false);
+            setDeepLinkToken(null);
+            setDeepLinkError(t('auth.deepLinkExpired'));
+            return;
+          }
+        }
+        if (expireTimeoutRef.current) {
+          clearTimeout(expireTimeoutRef.current);
+          expireTimeoutRef.current = null;
+        }
+        console.warn('[auth:telegram-bot]', 'poll-failed');
+        setDeepLinkPolling(false);
+        setDeepLinkError(getDeepLinkErrorMessage(err, t));
+      } finally {
+        pollInFlightRef.current = false;
+      }
+    };
 
+    const handleVisibilityChange = () => {
+      if (document.visibilityState !== 'visible' || !mountedRef.current) return;
       if (pollInFlightRef.current) return;
       if (pollTimeoutRef.current) {
         clearTimeout(pollTimeoutRef.current);
         pollTimeoutRef.current = null;
       }
-
-      const capturedCampaign = capturedCampaignRef.current;
-      const immediatePoll = async () => {
-        if (!mountedRef.current || flowId !== deepLinkFlowRef.current || pollInFlightRef.current) {
-          return;
-        }
-        pollInFlightRef.current = true;
-        try {
-          await loginWithDeepLink(deepLinkToken, capturedCampaign);
-          if (flowId !== deepLinkFlowRef.current) return;
-          console.info('[auth:telegram-bot]', 'telegram-confirmed');
-          if (expireTimeoutRef.current) {
-            clearTimeout(expireTimeoutRef.current);
-            expireTimeoutRef.current = null;
-          }
-          if (mountedRef.current) {
-            setDeepLinkPolling(false);
-            navigate('/');
-          }
-        } catch (err: unknown) {
-          if (!mountedRef.current || flowId !== deepLinkFlowRef.current) return;
-          if (isAxiosError(err)) {
-            if (err.response?.status === 202) {
-              if (!pendingLoggedRef.current) {
-                console.info('[auth:telegram-bot]', 'confirmation-pending');
-                pendingLoggedRef.current = true;
-              }
-              pollTimeoutRef.current = setTimeout(immediatePoll, DEEPLINK_POLL_INTERVAL_MS);
-              return;
-            }
-            if (err.response?.status === 410) {
-              if (expireTimeoutRef.current) {
-                clearTimeout(expireTimeoutRef.current);
-                expireTimeoutRef.current = null;
-              }
-              setDeepLinkPolling(false);
-              setDeepLinkToken(null);
-              setDeepLinkError(t('auth.deepLinkExpired'));
-              return;
-            }
-          }
-          if (expireTimeoutRef.current) {
-            clearTimeout(expireTimeoutRef.current);
-            expireTimeoutRef.current = null;
-          }
-          console.warn('[auth:telegram-bot]', 'poll-failed');
-          setDeepLinkPolling(false);
-          setDeepLinkError(getDeepLinkErrorMessage(err, t));
-        } finally {
-          pollInFlightRef.current = false;
-        }
-      };
-      immediatePoll();
+      void immediatePoll();
     };
+
+    // A page reload clears React state, so restored sessions need a fresh first poll.
+    if (!pollTimeoutRef.current) {
+      pollTimeoutRef.current = setTimeout(() => {
+        pollTimeoutRef.current = null;
+        void immediatePoll();
+      }, 0);
+    }
+
+    if (restoredDeepLink && !expireTimeoutRef.current) {
+      expireTimeoutRef.current = setTimeout(
+        () => {
+          expireTimeoutRef.current = null;
+          if (flowId !== deepLinkFlowRef.current) return;
+          if (pollTimeoutRef.current) {
+            clearTimeout(pollTimeoutRef.current);
+            pollTimeoutRef.current = null;
+          }
+          if (mountedRef.current && !useAuthStore.getState().isAuthenticated) {
+            clearPendingDeepLinkAuth();
+            setDeepLinkPolling(false);
+            setDeepLinkToken(null);
+            setDeepLinkError(t('auth.deepLinkExpired'));
+          }
+        },
+        Math.max(0, restoredDeepLink.expiresAt - Date.now()),
+      );
+    }
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('focus', handleVisibilityChange);
@@ -516,7 +632,7 @@ export default function TelegramLoginButton({ referralCode }: TelegramLoginButto
         pollTimeoutRef.current = null;
       }
     };
-  }, [deepLinkPolling, deepLinkToken, loginWithDeepLink, navigate, t]);
+  }, [deepLinkPolling, deepLinkToken, loginWithDeepLink, navigate, restoredDeepLink, t]);
 
   if (!botUsername || botUsername === 'your_bot') {
     // 404 on the config route = the bot build predates the cabinet endpoints,
@@ -633,6 +749,7 @@ export default function TelegramLoginButton({ referralCode }: TelegramLoginButto
               if (expireTimeoutRef.current) clearTimeout(expireTimeoutRef.current);
               pollTimeoutRef.current = null;
               expireTimeoutRef.current = null;
+              clearPendingDeepLinkAuth();
               setDeepLinkToken(null);
               setDeepLinkPolling(false);
               setDeepLinkError('');

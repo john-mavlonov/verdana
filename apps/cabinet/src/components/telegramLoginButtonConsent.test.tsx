@@ -14,14 +14,17 @@ import { CONSENT_DOCUMENTS, consentRequiredError } from '../test/consentRequired
  */
 
 // `t` стабильна между рендерами, как у настоящего i18next: она в зависимостях эффектов.
-const { loginWithTelegramOIDC, navigate, translation } = vi.hoisted(() => ({
-  loginWithTelegramOIDC: vi.fn(),
-  navigate: vi.fn(),
-  translation: {
-    t: (key: string, fallback?: unknown) => (typeof fallback === 'string' ? fallback : key),
-    i18n: { language: 'ru', changeLanguage: () => Promise.resolve() },
-  },
-}));
+const { loginWithTelegramOIDC, loginWithDeepLink, navigate, translation, widgetConfig } =
+  vi.hoisted(() => ({
+    loginWithTelegramOIDC: vi.fn(),
+    loginWithDeepLink: vi.fn(),
+    navigate: vi.fn(),
+    widgetConfig: { oidcEnabled: true },
+    translation: {
+      t: (key: string, fallback?: unknown) => (typeof fallback === 'string' ? fallback : key),
+      i18n: { language: 'ru', changeLanguage: () => Promise.resolve() },
+    },
+  }));
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => translation,
@@ -33,22 +36,26 @@ vi.mock('react-router', async (importOriginal) => ({
   useNavigate: () => navigate,
 }));
 
-vi.mock('../store/auth', () => ({
-  useAuthStore: (selector: (state: Record<string, unknown>) => unknown) =>
-    selector({
-      loginWithTelegramOIDC,
-      loginWithTelegramWidget: vi.fn(),
-      loginWithDeepLink: vi.fn(),
-    }),
-}));
+vi.mock('../store/auth', () => {
+  const useAuthStore = Object.assign(
+    (selector: (state: Record<string, unknown>) => unknown) =>
+      selector({
+        loginWithTelegramOIDC,
+        loginWithTelegramWidget: vi.fn(),
+        loginWithDeepLink,
+      }),
+    { getState: () => ({ isAuthenticated: false }) },
+  );
+  return { useAuthStore };
+});
 
 vi.mock('../api/branding', () => ({
   brandingApi: {
     getTelegramWidgetConfig: () =>
       Promise.resolve({
-        bot_username: 'bot',
-        oidc_enabled: true,
-        oidc_client_id: '42',
+        bot_username: 'NaTotSvetBot',
+        oidc_enabled: widgetConfig.oidcEnabled,
+        oidc_client_id: widgetConfig.oidcEnabled ? '42' : '',
         request_access: false,
         size: 'large',
         radius: 20,
@@ -97,13 +104,19 @@ async function renderButton() {
   );
 }
 
+const PENDING_DEEP_LINK_AUTH_KEY = 'cabinet:pending-telegram-deep-link';
+
 beforeEach(() => {
   loginWithTelegramOIDC.mockReset();
+  loginWithDeepLink.mockReset();
   navigate.mockReset();
+  widgetConfig.oidcEnabled = true;
+  sessionStorage.removeItem(PENDING_DEEP_LINK_AUTH_KEY);
 });
 
 afterEach(() => {
   cleanup();
+  sessionStorage.removeItem(PENDING_DEEP_LINK_AUTH_KEY);
   document.getElementById(SCRIPT_ID)?.remove();
   (window as unknown as { Telegram?: unknown }).Telegram = undefined;
 });
@@ -133,5 +146,56 @@ describe('TelegramLoginButton (OIDC): 428 «нужно согласие»', () =
     await waitFor(() => expect(loginWithTelegramOIDC).toHaveBeenCalledTimes(2));
     expect(loginWithTelegramOIDC.mock.calls[1]).toEqual(['tok', CONSENT_DOCUMENTS]);
     expect(navigate).toHaveBeenCalledWith('/');
+  });
+});
+
+describe('TelegramLoginButton: deep-link session recovery', () => {
+  it('resumes polling after the page is reloaded and clears the one-time session token', async () => {
+    const token = 'resume-token-123456789';
+    widgetConfig.oidcEnabled = false;
+    loginWithDeepLink.mockResolvedValue(undefined);
+    sessionStorage.setItem(
+      PENDING_DEEP_LINK_AUTH_KEY,
+      JSON.stringify({
+        token,
+        botUsername: 'NaTotSvetBot',
+        campaignSlug: 'campaign-42',
+        expiresAt: Date.now() + 60_000,
+      }),
+    );
+
+    await renderButton();
+    expect(await screen.findByText('auth.deepLinkIntro')).toBeTruthy();
+    await waitFor(() => expect(loginWithDeepLink).toHaveBeenCalledTimes(1));
+
+    expect(loginWithDeepLink.mock.calls[0]).toEqual([token, 'campaign-42']);
+    expect(navigate).toHaveBeenCalledWith('/');
+    expect(sessionStorage.getItem(PENDING_DEEP_LINK_AUTH_KEY)).toBeNull();
+  });
+
+  it('expires a restored deep-link session at its saved deadline', async () => {
+    const token = 'expires-token-123456789';
+    widgetConfig.oidcEnabled = false;
+    loginWithDeepLink.mockRejectedValue(
+      Object.assign(new Error('confirmation pending'), {
+        isAxiosError: true,
+        response: { status: 202 },
+      }),
+    );
+    sessionStorage.setItem(
+      PENDING_DEEP_LINK_AUTH_KEY,
+      JSON.stringify({
+        token,
+        botUsername: 'NaTotSvetBot',
+        campaignSlug: null,
+        expiresAt: Date.now() + 250,
+      }),
+    );
+
+    await renderButton();
+    expect(await screen.findByText('auth.deepLinkIntro')).toBeTruthy();
+    await waitFor(() => expect(loginWithDeepLink).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText('auth.deepLinkExpired')).toBeTruthy();
+    expect(sessionStorage.getItem(PENDING_DEEP_LINK_AUTH_KEY)).toBeNull();
   });
 });
