@@ -246,8 +246,8 @@ export default function Connection() {
 
   return (
     <div className="space-y-6">
-      <HomeDevicesSection />
       <InstallationGuide
+        headerContent={<HomeDevicesSection />}
         mirrorSelector={<MirrorSelector selection={mirrorSelection} />}
         appConfig={appConfig}
         onOpenDeepLink={openDeepLink}

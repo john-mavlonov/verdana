@@ -1,6 +1,12 @@
 {
   "common": {
     "loading": "در حال بارگذاری...",
+    "uploadingFile": "در حال بارگذاری: {{fileName}}",
+    "uploadGenericFile": "فایل",
+    "uploadIndeterminate": "آماده‌سازی بارگذاری…",
+    "uploadComplete": "بارگذاری کامل شد",
+    "uploadFailed": "بارگذاری فایل انجام نشد",
+    "uploadCancelled": "بارگذاری لغو شد",
     "all": "همه",
     "error": "خطا",
     "success": "موفق",
@@ -2576,7 +2582,9 @@
       "notSpecified": "مشخص نشده",
       "projectName": "نام پروژه",
       "showLogo": "نمایش لوگو",
-      "brandFont": "فونت پروژه",
+      "brandFont": "فونت نمایشی نام پروژه",
+      "brandFontDesc": "۱۰۰ فونت نمایشی و شاخص برای نام پروژه، نه متن اصلی.",
+      "fontCurrent": "فعلی",
       "fontDefault": "پیش‌فرض",
       "brandColorSyntax": "بخش‌های رنگی: {#B8F2E6}Re{#FFA69E}mna{cyan}wave. از HEX و نام‌های استاندارد رنگ CSS پشتیبانی می‌شود.",
       "brandPreview": "پیش‌نمایش",

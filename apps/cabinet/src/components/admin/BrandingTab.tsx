@@ -9,7 +9,7 @@ import { Toggle } from './Toggle';
 import { BackgroundEditor } from './BackgroundEditor';
 import { VideoBackgroundEditor } from './VideoBackgroundEditor';
 import { BrandName } from '@/components/BrandName';
-import { BRAND_FONT_OPTIONS } from '@/utils/brandName';
+import { BRAND_FONT_OPTIONS, getBrandFontStack } from '@/utils/brandName';
 
 interface BrandingTabProps {
   accentColor?: string;
@@ -275,26 +275,43 @@ export function BrandingTab({ accentColor = '#3b82f6' }: BrandingTabProps) {
                     <CloseIcon />
                   </button>
                 </div>
-                <label className="flex flex-col gap-2 text-sm font-medium text-dark-300">
-                  {t('admin.settings.brandFont', 'Шрифт проекта')}
-                  <select
-                    value={newFontFamily}
-                    onChange={(event) => setNewFontFamily(event.target.value)}
-                    className="rounded-xl border border-dark-600 bg-dark-700 px-4 py-2.5 text-dark-100 focus:border-accent-500 focus:outline-none"
-                  >
-                    {BRAND_FONT_OPTIONS.map((font) => (
-                      <option
-                        key={font.value}
-                        value={font.value}
-                        style={{ fontFamily: font.stack }}
-                      >
-                        {font.value === 'inherit'
-                          ? t('admin.settings.fontDefault', 'По умолчанию')
-                          : font.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <div className="flex flex-col gap-2">
+                  <label className="text-sm font-medium text-dark-300">
+                    {t('admin.settings.brandFont', 'Шрифт проекта')}
+                    <select
+                      value={newFontFamily}
+                      onChange={(event) => setNewFontFamily(event.target.value)}
+                      className="mt-2 w-full rounded-xl border border-dark-600 bg-dark-700 px-4 py-2.5 text-dark-100 focus:border-accent-500 focus:outline-none"
+                    >
+                      {!BRAND_FONT_OPTIONS.some((font) => font.value === newFontFamily) &&
+                        newFontFamily !== 'inherit' && (
+                          <option
+                            value={newFontFamily}
+                            style={{ fontFamily: getBrandFontStack(newFontFamily) }}
+                          >
+                            {newFontFamily} ({t('admin.settings.fontCurrent', 'текущий')})
+                          </option>
+                        )}
+                      {BRAND_FONT_OPTIONS.map((font) => (
+                        <option
+                          key={font.value}
+                          value={font.value}
+                          style={{ fontFamily: font.stack }}
+                        >
+                          {font.value === 'inherit'
+                            ? t('admin.settings.fontDefault', 'По умолчанию')
+                            : font.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <p className="text-xs leading-relaxed text-dark-400">
+                    {t(
+                      'admin.settings.brandFontDesc',
+                      '100 выразительных шрифтов для названия, а не для основного текста.',
+                    )}
+                  </p>
+                </div>
                 <p className="text-xs leading-relaxed text-dark-400">
                   {t(
                     'admin.settings.brandColorSyntax',

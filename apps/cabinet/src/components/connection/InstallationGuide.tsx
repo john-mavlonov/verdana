@@ -50,6 +50,7 @@ interface Props {
   onGoBack: () => void;
   onOpenQR?: () => void;
   username?: string;
+  headerContent?: React.ReactNode;
 }
 
 export default function InstallationGuide({
@@ -60,6 +61,7 @@ export default function InstallationGuide({
   onGoBack,
   onOpenQR,
   username,
+  headerContent,
 }: Props) {
   const { t, i18n } = useTranslation();
   const { isLight } = useTheme();
@@ -292,6 +294,8 @@ export default function InstallationGuide({
           </div>
         )}
       </div>
+
+      {headerContent}
 
       {/* App chips */}
       {currentPlatformApps.length > 0 && (

@@ -1,6 +1,12 @@
 {
   "common": {
     "loading": "Loading...",
+    "uploadingFile": "Uploading: {{fileName}}",
+    "uploadGenericFile": "file",
+    "uploadIndeterminate": "Preparing upload…",
+    "uploadComplete": "Upload complete",
+    "uploadFailed": "Could not upload file",
+    "uploadCancelled": "Upload cancelled",
     "error": "Error",
     "success": "Success",
     "save": "Save",
@@ -3447,7 +3453,9 @@
       "notSpecified": "Not specified",
       "projectName": "Project name",
       "showLogo": "Show logo",
-      "brandFont": "Project font",
+      "brandFont": "Display font for the name",
+      "brandFontDesc": "100 expressive fonts for the project name, not body text.",
+      "fontCurrent": "current",
       "fontDefault": "Default",
       "brandColorSyntax": "Color segments: {#B8F2E6}Re{#FFA69E}mna{cyan}wave. HEX and standard CSS color names are supported.",
       "brandPreview": "Preview",

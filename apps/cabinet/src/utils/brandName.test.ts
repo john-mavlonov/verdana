@@ -32,10 +32,13 @@ describe('brand name formatting', () => {
     expect(getBrandFontStack('unknown-family')).toBeUndefined();
   });
 
-  it('offers exactly 100 unique Google Fonts in addition to system fallbacks', () => {
+  it('offers 100 unique display-focused Google Fonts and keeps saved legacy choices working', () => {
     expect(GOOGLE_BRAND_FONT_FAMILIES).toHaveLength(100);
     expect(new Set(GOOGLE_BRAND_FONT_FAMILIES).size).toBe(100);
-    expect(BRAND_FONT_OPTIONS.some((font) => font.value === 'Space Grotesk')).toBe(true);
+    expect(BRAND_FONT_OPTIONS.some((font) => font.value === 'Anton')).toBe(true);
+    expect(BRAND_FONT_OPTIONS.some((font) => font.value === 'Bungee')).toBe(true);
+    expect(BRAND_FONT_OPTIONS.some((font) => font.value === 'Inter')).toBe(false);
+    expect(getBrandFontStack('Space Grotesk')).toBe('"Space Grotesk", sans-serif');
   });
 
   it('loads only the selected Google Font stylesheet once', () => {

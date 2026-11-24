@@ -37,6 +37,7 @@ import {
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { BackgroundHost } from './components/backgrounds/BackgroundHost';
 import { VideoBackgroundRenderer } from './components/backgrounds/VideoBackgroundRenderer';
+import { UploadStatusBar } from '@/components/common/UploadStatusBar';
 import { PermissionRoute } from '@/components/auth/PermissionRoute';
 import { RemountOnParam } from '@/components/RemountOnParam';
 import { saveReturnUrl } from './utils/token';
@@ -295,6 +296,7 @@ function App() {
       <VideoBackgroundRenderer />
       {/* Живёт над <Routes>: анимация фона не перезапускается при навигации */}
       <BackgroundHost />
+      <UploadStatusBar />
       <BlockingOverlay />
       <Routes>
         {/* Public routes */}

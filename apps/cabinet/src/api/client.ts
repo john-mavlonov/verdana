@@ -9,10 +9,52 @@ import {
 import { useBlockingStore } from '../store/blocking';
 import { isBackendUnavailableError, reportPossibleBackendDown, markBackendReached } from './health';
 import { API } from '../config/constants';
+import { useUploadProgressStore, type UploadStatus } from '../store/uploadProgress';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
+const trackedUploads = new WeakMap<
+  object,
+  { id: string; onUploadProgress?: InternalAxiosRequestConfig['onUploadProgress'] }
+>();
+let uploadSequence = 0;
 
 tokenRefreshManager.setRefreshEndpoint(`${API_BASE_URL}/cabinet/auth/refresh`);
+
+function startTrackedUpload(config: InternalAxiosRequestConfig): void {
+  if (typeof FormData === 'undefined' || !(config.data instanceof FormData)) return;
+
+  const previousUpload = trackedUploads.get(config);
+  if (previousUpload) useUploadProgressStore.getState().dismissUpload(previousUpload.id);
+
+  let fileName = '';
+  config.data.forEach((value) => {
+    if (!fileName && typeof File !== 'undefined' && value instanceof File) {
+      fileName = value.name;
+    }
+  });
+
+  const id = `${Date.now()}-${++uploadSequence}`;
+  const onUploadProgress = previousUpload?.onUploadProgress ?? config.onUploadProgress;
+  trackedUploads.set(config, { id, onUploadProgress });
+  useUploadProgressStore.getState().startUpload(id, fileName);
+  config.onUploadProgress = (event) => {
+    useUploadProgressStore
+      .getState()
+      .updateProgress(id, event.loaded, event.total && event.total > 0 ? event.total : null);
+    onUploadProgress?.(event);
+  };
+}
+
+function finishTrackedUpload(
+  config: InternalAxiosRequestConfig | undefined,
+  status: Exclude<UploadStatus, 'uploading'>,
+): void {
+  if (!config) return;
+  const upload = trackedUploads.get(config);
+  if (!upload) return;
+  trackedUploads.delete(config);
+  useUploadProgressStore.getState().finishUpload(upload.id, status);
+}
 
 const CSRF_COOKIE_NAME = 'csrf_token';
 const CSRF_HEADER_NAME = 'X-CSRF-Token';
@@ -101,10 +143,12 @@ apiClient.interceptors.request.use(async (config: InternalAxiosRequestConfig) =>
         tokenRefreshManager.lastFailureWasPersistence
       ) {
         // A transient backend or storage failure must not destroy saved credentials.
+        startTrackedUpload(config);
         return config;
       } else {
         tokenStorage.clearTokens();
         safeRedirectToLogin();
+        startTrackedUpload(config);
         return config;
       }
     } else if (!token && tokenStorage.getRefreshToken()) {
@@ -134,6 +178,7 @@ apiClient.interceptors.request.use(async (config: InternalAxiosRequestConfig) =>
     config.headers[CSRF_HEADER_NAME] = ensureCsrfToken();
   }
 
+  startTrackedUpload(config);
   return config;
 });
 
@@ -302,6 +347,17 @@ apiClient.interceptors.response.use(
       }
     }
 
+    return Promise.reject(error);
+  },
+);
+
+apiClient.interceptors.response.use(
+  (response) => {
+    finishTrackedUpload(response.config, 'complete');
+    return response;
+  },
+  (error: AxiosError) => {
+    finishTrackedUpload(error.config, error.code === 'ERR_CANCELED' ? 'cancelled' : 'error');
     return Promise.reject(error);
   },
 );

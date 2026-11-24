@@ -1,5 +1,8 @@
 const SYSTEM_FONT_OPTIONS = [
   { value: 'inherit', label: 'По умолчанию', stack: 'inherit' },
+] as const;
+
+const LEGACY_SYSTEM_FONT_OPTIONS = [
   { value: 'Arial', label: 'Arial', stack: 'Arial, sans-serif' },
   { value: 'Helvetica', label: 'Helvetica', stack: 'Helvetica, Arial, sans-serif' },
   { value: 'Georgia', label: 'Georgia', stack: 'Georgia, serif' },
@@ -12,6 +15,109 @@ const SYSTEM_FONT_OPTIONS = [
 ] as const;
 
 export const GOOGLE_BRAND_FONT_FAMILIES = [
+  'Abril Fatface',
+  'Alfa Slab One',
+  'Anton',
+  'Archivo Black',
+  'Bebas Neue',
+  'Big Shoulders Display',
+  'Black Ops One',
+  'Bodoni Moda',
+  'Bowlby One SC',
+  'Bree Serif',
+  'Bungee',
+  'Bungee Hairline',
+  'Bungee Inline',
+  'Bungee Outline',
+  'Bungee Shade',
+  'Bungee Spice',
+  'Bungee Tint',
+  'Chango',
+  'Chakra Petch',
+  'Chonburi',
+  'Cinzel',
+  'Cinzel Decorative',
+  'Cormorant Garamond',
+  'Cormorant SC',
+  'Cormorant Unicase',
+  'Courgette',
+  'Dancing Script',
+  'Dela Gothic One',
+  'DM Serif Display',
+  'DynaPuff',
+  'Ewert',
+  'Fascinate',
+  'Fascinate Inline',
+  'Faster One',
+  'Fjalla One',
+  'Fraunces',
+  'Fredoka',
+  'Fugaz One',
+  'Gloock',
+  'Graduate',
+  'Grandstander',
+  'Grenze Gotisch',
+  'Great Vibes',
+  'Holtwood One SC',
+  'Inknut Antiqua',
+  'Italiana',
+  'Kaushan Script',
+  'Knewave',
+  'League Gothic',
+  'Lilita One',
+  'Limelight',
+  'Lobster',
+  'Lobster Two',
+  'Londrina Outline',
+  'Londrina Shadow',
+  'Londrina Sketch',
+  'Londrina Solid',
+  'Luckiest Guy',
+  'Major Mono Display',
+  'Marcellus',
+  'Michroma',
+  'Monoton',
+  'Montserrat Alternates',
+  'MuseoModerno',
+  'Neonderthaw',
+  'New Rocker',
+  'Nosifer',
+  'Oi',
+  'Oleo Script',
+  'Orbitron',
+  'Oswald',
+  'Passion One',
+  'Permanent Marker',
+  'Pirata One',
+  'Playfair Display',
+  'Poiret One',
+  'Poller One',
+  'Press Start 2P',
+  'Prata',
+  'Rakkas',
+  'Racing Sans One',
+  'Rajdhani',
+  'Righteous',
+  'Rye',
+  'Russo One',
+  'Saira Stencil One',
+  'Shrikhand',
+  'Six Caps',
+  'Slackey',
+  'Special Elite',
+  'Staatliches',
+  'Stardos Stencil',
+  'Teko',
+  'Titan One',
+  'Trade Winds',
+  'Truculenta',
+  'UnifrakturCook',
+  'UnifrakturMaguntia',
+  'Yellowtail',
+  'Yeseva One',
+] as const;
+
+const LEGACY_GOOGLE_BRAND_FONT_FAMILIES = [
   'Inter',
   'Roboto',
   'Open Sans',
@@ -114,7 +220,7 @@ export const GOOGLE_BRAND_FONT_FAMILIES = [
   'Overpass',
 ] as const;
 
-const SERIF_GOOGLE_FONTS = new Set([
+const LEGACY_SERIF_GOOGLE_FONTS = new Set([
   'Merriweather',
   'Playfair Display',
   'Lora',
@@ -137,6 +243,34 @@ const SERIF_GOOGLE_FONTS = new Set([
   'Newsreader',
 ]);
 
+const SERIF_GOOGLE_FONTS = new Set([
+  ...LEGACY_SERIF_GOOGLE_FONTS,
+  'Abril Fatface',
+  'Alfa Slab One',
+  'Bodoni Moda',
+  'Bowlby One SC',
+  'Chonburi',
+  'Cinzel Decorative',
+  'Cormorant SC',
+  'Cormorant Unicase',
+  'Ewert',
+  'Fascinate',
+  'Fascinate Inline',
+  'Fraunces',
+  'Gloock',
+  'Grenze Gotisch',
+  'Holtwood One SC',
+  'Inknut Antiqua',
+  'Italiana',
+  'Marcellus',
+  'Playfair Display',
+  'Prata',
+  'Rakkas',
+  'Rye',
+  'Shrikhand',
+  'Yeseva One',
+]);
+
 const MONO_GOOGLE_FONTS = new Set([
   'Fira Code',
   'IBM Plex Mono',
@@ -146,24 +280,32 @@ const MONO_GOOGLE_FONTS = new Set([
   'PT Mono',
   'Inconsolata',
   'DM Mono',
+  'Major Mono Display',
 ]);
+
+function createGoogleFontOption(value: string) {
+  const familyName = value.includes(' ') ? `"${value}"` : value;
+  const category = SERIF_GOOGLE_FONTS.has(value)
+    ? 'serif'
+    : MONO_GOOGLE_FONTS.has(value)
+      ? 'monospace'
+      : 'sans-serif';
+  return { value, label: value, stack: `${familyName}, ${category}`, googleFont: true as const };
+}
+
+const ALL_GOOGLE_BRAND_FONT_FAMILIES = [
+  ...new Set([...GOOGLE_BRAND_FONT_FAMILIES, ...LEGACY_GOOGLE_BRAND_FONT_FAMILIES]),
+];
 
 export const BRAND_FONT_OPTIONS = [
   ...SYSTEM_FONT_OPTIONS,
-  ...GOOGLE_BRAND_FONT_FAMILIES.map((value) => {
-    const familyName = value.includes(' ') ? `"${value}"` : value;
-    const category = SERIF_GOOGLE_FONTS.has(value)
-      ? 'serif'
-      : MONO_GOOGLE_FONTS.has(value)
-        ? 'monospace'
-        : 'sans-serif';
-    return {
-      value,
-      label: value,
-      stack: `${familyName}, ${category}`,
-      googleFont: true as const,
-    };
-  }),
+  ...GOOGLE_BRAND_FONT_FAMILIES.map(createGoogleFontOption),
+] as const;
+
+const BRAND_FONT_RESOLUTION_OPTIONS = [
+  ...SYSTEM_FONT_OPTIONS,
+  ...LEGACY_SYSTEM_FONT_OPTIONS,
+  ...ALL_GOOGLE_BRAND_FONT_FAMILIES.map(createGoogleFontOption),
 ] as const;
 
 const CSS_COLOR_NAMES = new Set(
@@ -211,12 +353,12 @@ export function stripBrandNameMarkup(name: string): string {
 }
 
 export function getBrandFontStack(fontFamily: string | undefined): string | undefined {
-  return BRAND_FONT_OPTIONS.find((font) => font.value === fontFamily)?.stack;
+  return BRAND_FONT_RESOLUTION_OPTIONS.find((font) => font.value === fontFamily)?.stack;
 }
 
 export function loadBrandFont(fontFamily: string | undefined): void {
   if (typeof document === 'undefined' || !fontFamily) return;
-  const font = BRAND_FONT_OPTIONS.find((option) => option.value === fontFamily);
+  const font = BRAND_FONT_RESOLUTION_OPTIONS.find((option) => option.value === fontFamily);
   if (!font || !('googleFont' in font) || !font.googleFont) return;
 
   const fontId = `cabinet-brand-font-${fontFamily.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;

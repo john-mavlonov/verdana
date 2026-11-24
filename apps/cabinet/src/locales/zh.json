@@ -1,6 +1,12 @@
 {
   "common": {
     "loading": "加载中...",
+    "uploadingFile": "正在上传：{{fileName}}",
+    "uploadGenericFile": "文件",
+    "uploadIndeterminate": "正在准备上传…",
+    "uploadComplete": "上传完成",
+    "uploadFailed": "文件上传失败",
+    "uploadCancelled": "上传已取消",
     "error": "错误",
     "success": "成功",
     "save": "保存",
@@ -2602,7 +2608,9 @@
       "notSpecified": "未指定",
       "projectName": "项目名称",
       "showLogo": "显示标志",
-      "brandFont": "项目字体",
+      "brandFont": "项目名称展示字体",
+      "brandFontDesc": "为项目名称精选的 100 款表现力字体，不适合正文使用。",
+      "fontCurrent": "当前",
       "fontDefault": "默认",
       "brandColorSyntax": "彩色片段：{#B8F2E6}Re{#FFA69E}mna{cyan}wave。支持 HEX 和标准 CSS 颜色名称。",
       "brandPreview": "预览",
