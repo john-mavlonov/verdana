@@ -16,6 +16,13 @@ const TOKEN_KEYS = {
   TELEGRAM_INIT: 'telegram_init_data',
 } as const;
 
+export class AuthStorageError extends Error {
+  constructor() {
+    super('Unable to persist authentication tokens in browser storage');
+    this.name = 'AuthStorageError';
+  }
+}
+
 // --- Telegram CloudStorage backup for the refresh token ---
 // The Telegram WebView can wipe localStorage between sessions. Mirroring the refresh
 // token to per-user CloudStorage lets initialize() recover the session instead of
@@ -41,10 +48,8 @@ export async function restoreRefreshTokenFromCloud(): Promise<string | null> {
   try {
     const value = await getCloudStorageItem(CLOUD_REFRESH_KEY);
     const token = value || null;
-    if (token) {
-      try {
-        localStorage.setItem(TOKEN_KEYS.REFRESH, token);
-      } catch {}
+    if (token && !safeLocal.setItem(TOKEN_KEYS.REFRESH, token)) {
+      console.warn('[auth] Cloud refresh token is available only for this page session');
     }
     return token;
   } catch {
@@ -89,78 +94,81 @@ export function isTokenValid(token: string | null): boolean {
 
 export const tokenStorage = {
   getAccessToken(): string | null {
-    try {
-      return sessionStorage.getItem(TOKEN_KEYS.ACCESS);
-    } catch {
-      return null;
-    }
+    return safeSession.getItem(TOKEN_KEYS.ACCESS);
   },
 
   getRefreshToken(): string | null {
-    try {
-      return localStorage.getItem(TOKEN_KEYS.REFRESH) || sessionStorage.getItem(TOKEN_KEYS.REFRESH);
-    } catch {
-      return null;
-    }
+    return safeLocal.getItem(TOKEN_KEYS.REFRESH) || safeSession.getItem(TOKEN_KEYS.REFRESH);
   },
 
   setTokens(accessToken: string, refreshToken: string): void {
-    try {
-      sessionStorage.setItem(TOKEN_KEYS.ACCESS, accessToken);
-      localStorage.setItem(TOKEN_KEYS.REFRESH, refreshToken);
-      sessionStorage.removeItem(TOKEN_KEYS.REFRESH);
-      mirrorRefreshTokenToCloud(refreshToken);
-    } catch {}
+    if (!accessToken.trim() || !refreshToken.trim()) {
+      throw new Error('Cannot persist empty authentication tokens');
+    }
+
+    const previousAccess = safeSession.getItem(TOKEN_KEYS.ACCESS);
+    const previousRefresh = safeLocal.getItem(TOKEN_KEYS.REFRESH);
+    const accessSaved = safeSession.setItem(TOKEN_KEYS.ACCESS, accessToken);
+    const refreshSaved = safeLocal.setItem(TOKEN_KEYS.REFRESH, refreshToken);
+
+    if (!accessSaved || !refreshSaved) {
+      if (previousAccess === null) safeSession.removeItem(TOKEN_KEYS.ACCESS);
+      else safeSession.setItem(TOKEN_KEYS.ACCESS, previousAccess);
+      if (previousRefresh === null) safeLocal.removeItem(TOKEN_KEYS.REFRESH);
+      else safeLocal.setItem(TOKEN_KEYS.REFRESH, previousRefresh);
+      console.error('[auth] Token persistence failed; session was not committed');
+      throw new AuthStorageError();
+    }
+
+    safeSession.removeItem(TOKEN_KEYS.REFRESH);
+    mirrorRefreshTokenToCloud(refreshToken);
   },
 
   setAccessToken(accessToken: string): void {
-    try {
-      sessionStorage.setItem(TOKEN_KEYS.ACCESS, accessToken);
-    } catch {
-      console.error('Failed to save access token to sessionStorage');
+    if (!safeSession.setItem(TOKEN_KEYS.ACCESS, accessToken)) {
+      console.error('[auth] Refreshed access-token persistence failed');
+      throw new AuthStorageError();
     }
   },
 
   clearTokens(): void {
-    try {
-      sessionStorage.removeItem(TOKEN_KEYS.ACCESS);
-      sessionStorage.removeItem(TOKEN_KEYS.REFRESH);
-      sessionStorage.removeItem(TOKEN_KEYS.USER);
-      localStorage.removeItem(TOKEN_KEYS.ACCESS);
-      localStorage.removeItem(TOKEN_KEYS.REFRESH);
-      localStorage.removeItem(TOKEN_KEYS.USER);
-      removeRefreshTokenFromCloud();
-    } catch {}
+    safeSession.removeItem(TOKEN_KEYS.ACCESS);
+    safeSession.removeItem(TOKEN_KEYS.REFRESH);
+    safeSession.removeItem(TOKEN_KEYS.USER);
+    safeLocal.removeItem(TOKEN_KEYS.ACCESS);
+    safeLocal.removeItem(TOKEN_KEYS.REFRESH);
+    safeLocal.removeItem(TOKEN_KEYS.USER);
+    removeRefreshTokenFromCloud();
   },
 
   migrateFromLocalStorage(): void {
-    try {
-      const accessToken = localStorage.getItem(TOKEN_KEYS.ACCESS);
-      if (accessToken && !sessionStorage.getItem(TOKEN_KEYS.ACCESS)) {
-        sessionStorage.setItem(TOKEN_KEYS.ACCESS, accessToken);
+    const accessToken = safeLocal.getItem(TOKEN_KEYS.ACCESS);
+    if (accessToken && !safeSession.getItem(TOKEN_KEYS.ACCESS)) {
+      if (safeSession.setItem(TOKEN_KEYS.ACCESS, accessToken)) {
+        safeLocal.removeItem(TOKEN_KEYS.ACCESS);
       }
-      localStorage.removeItem(TOKEN_KEYS.ACCESS);
+    } else {
+      safeLocal.removeItem(TOKEN_KEYS.ACCESS);
+    }
 
-      const refreshInSession = sessionStorage.getItem(TOKEN_KEYS.REFRESH);
-      if (refreshInSession && !localStorage.getItem(TOKEN_KEYS.REFRESH)) {
-        localStorage.setItem(TOKEN_KEYS.REFRESH, refreshInSession);
+    const refreshInSession = safeSession.getItem(TOKEN_KEYS.REFRESH);
+    if (refreshInSession && !safeLocal.getItem(TOKEN_KEYS.REFRESH)) {
+      if (safeLocal.setItem(TOKEN_KEYS.REFRESH, refreshInSession)) {
+        safeSession.removeItem(TOKEN_KEYS.REFRESH);
       }
-      sessionStorage.removeItem(TOKEN_KEYS.REFRESH);
-    } catch {}
-  },
-
-  getTelegramInitData(): string | null {
-    try {
-      return sessionStorage.getItem(TOKEN_KEYS.TELEGRAM_INIT);
-    } catch {
-      return null;
+    } else if (safeLocal.getItem(TOKEN_KEYS.REFRESH)) {
+      safeSession.removeItem(TOKEN_KEYS.REFRESH);
     }
   },
 
+  getTelegramInitData(): string | null {
+    return safeSession.getItem(TOKEN_KEYS.TELEGRAM_INIT);
+  },
+
   setTelegramInitData(data: string): void {
-    try {
-      sessionStorage.setItem(TOKEN_KEYS.TELEGRAM_INIT, data);
-    } catch {}
+    if (!safeSession.setItem(TOKEN_KEYS.TELEGRAM_INIT, data)) {
+      console.warn('[auth] Telegram initialization data could not be persisted');
+    }
   },
 };
 
@@ -181,25 +189,20 @@ const TG_USER_ID_KEY = 'tg_user_id';
 export function clearStaleSessionIfNeeded(freshInitData: string | null): void {
   if (!freshInitData) return;
 
-  try {
-    const currentTgUserId = extractTelegramUserId(freshInitData);
-    const storedTgUserId = localStorage.getItem(TG_USER_ID_KEY);
+  const currentTgUserId = extractTelegramUserId(freshInitData);
+  const storedTgUserId = safeLocal.getItem(TG_USER_ID_KEY);
 
-    if (storedTgUserId && currentTgUserId && storedTgUserId !== currentTgUserId) {
-      sessionStorage.removeItem(TOKEN_KEYS.ACCESS);
-      sessionStorage.removeItem(TOKEN_KEYS.REFRESH);
-      sessionStorage.removeItem(TOKEN_KEYS.USER);
-      localStorage.removeItem(TOKEN_KEYS.REFRESH);
-      safeLocal.removeItem('cabinet-auth');
-    }
+  if (storedTgUserId && currentTgUserId && storedTgUserId !== currentTgUserId) {
+    tokenStorage.clearTokens();
+    safeLocal.removeItem('cabinet-auth');
+  }
 
-    if (currentTgUserId) {
-      localStorage.setItem(TG_USER_ID_KEY, currentTgUserId);
-    }
+  if (currentTgUserId && !safeLocal.setItem(TG_USER_ID_KEY, currentTgUserId)) {
+    console.warn('[auth] Telegram account binding could not be persisted');
+  }
 
-    sessionStorage.setItem(TOKEN_KEYS.TELEGRAM_INIT, freshInitData);
-    localStorage.removeItem(TOKEN_KEYS.TELEGRAM_INIT);
-  } catch {}
+  tokenStorage.setTelegramInitData(freshInitData);
+  safeLocal.removeItem(TOKEN_KEYS.TELEGRAM_INIT);
 }
 
 class TokenRefreshManager {
@@ -218,6 +221,7 @@ class TokenRefreshManager {
    * every awaiter (including deduped concurrent callers) reads a consistent value.
    */
   lastFailureWasTransport = false;
+  lastFailureWasPersistence = false;
 
   setRefreshEndpoint(endpoint: string): void {
     this.refreshEndpoint = endpoint;
@@ -229,6 +233,7 @@ class TokenRefreshManager {
     }
 
     this.lastFailureWasTransport = false;
+    this.lastFailureWasPersistence = false;
 
     const refreshToken = tokenStorage.getRefreshToken();
     if (!refreshToken) {
@@ -262,13 +267,21 @@ class TokenRefreshManager {
 
       const newAccessToken = response.data.access_token;
 
-      if (newAccessToken) {
-        tokenStorage.setAccessToken(newAccessToken);
-        return newAccessToken;
+      if (!newAccessToken || !isTokenValid(newAccessToken)) return null;
+
+      // A login or logout may have replaced credentials while refresh was in flight.
+      // Never let the stale refresh response overwrite that newer session.
+      if (tokenStorage.getRefreshToken() !== refreshToken) {
+        return tokenStorage.getAccessToken();
       }
 
-      return null;
+      tokenStorage.setAccessToken(newAccessToken);
+      return newAccessToken;
     } catch (err) {
+      if (err instanceof AuthStorageError) {
+        this.lastFailureWasPersistence = true;
+        return null;
+      }
       // This bare-axios call bypasses the apiClient interceptor, so a dead
       // backend on the refresh-only bootstrap path would otherwise be swallowed
       // here and silently fall through to a login redirect. Distinguish a

@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import type { CampaignBonusInfo, RegisterResponse, User } from '../types';
 import { isBackendUnavailableError } from '../api/health';
-import { authApi } from '../api/auth';
+import { authApi, InvalidDeepLinkAuthResponseError } from '../api/auth';
 import { apiClient } from '../api/client';
 import {
   captureCampaignFromUrl,
@@ -79,6 +79,14 @@ const initState = {
   isInitialized: false,
 };
 
+let authRevision = 0;
+let deepLinkLoginInFlight: { token: string; promise: Promise<void> } | null = null;
+const consumedDeepLinkTokens = new Set<string>();
+
+function logDeepLinkAuthStage(stage: string): void {
+  console.info('[auth:telegram-bot]', stage);
+}
+
 export const useAuthStore = create<AuthState>()(
   persist(
     (set, get) => ({
@@ -97,10 +105,12 @@ export const useAuthStore = create<AuthState>()(
           throw new Error('Invalid tokens: cannot store empty credentials');
         }
         tokenStorage.setTokens(accessToken, refreshToken);
+        authRevision += 1;
         set({
           accessToken,
           refreshToken,
           isAuthenticated: true,
+          isLoading: false,
         });
       },
 
@@ -113,6 +123,7 @@ export const useAuthStore = create<AuthState>()(
       },
 
       logout: () => {
+        authRevision += 1;
         const refreshToken = tokenStorage.getRefreshToken();
         if (refreshToken) {
           authApi.logout(refreshToken).catch(() => {});
@@ -124,11 +135,13 @@ export const useAuthStore = create<AuthState>()(
           refreshToken: null,
           user: null,
           isAuthenticated: false,
+          isLoading: false,
           isAdmin: false,
         });
       },
 
       checkAdminStatus: async () => {
+        const revision = authRevision;
         try {
           const token = tokenStorage.getAccessToken();
           if (!token || !isTokenValid(token)) {
@@ -137,6 +150,7 @@ export const useAuthStore = create<AuthState>()(
             return;
           }
           const response = await apiClient.get<{ is_admin: boolean }>('/cabinet/auth/me/is-admin');
+          if (revision !== authRevision) return;
           set({ isAdmin: response.data.is_admin });
           if (response.data.is_admin) {
             await usePermissionStore.getState().fetchPermissions();
@@ -144,6 +158,8 @@ export const useAuthStore = create<AuthState>()(
             usePermissionStore.getState().reset();
           }
         } catch {
+          if (revision !== authRevision) return;
+          logDeepLinkAuthStage('admin-check-unavailable');
           set({ isAdmin: false });
           usePermissionStore.getState().reset();
         }
@@ -173,11 +189,14 @@ export const useAuthStore = create<AuthState>()(
         // set() shape and AuthState's field; in practice it's only called
         // along the post-isTokenValid / post-refresh branches where the
         // value is guaranteed non-null at runtime.
+        const initializationRevision = authRevision;
+        const isSuperseded = (): boolean => initializationRevision !== authRevision;
         const applySession = (
           accessToken: string | null,
           refreshTokenValue: string,
           user: User,
         ): void => {
+          if (isSuperseded()) return;
           set({
             accessToken,
             refreshToken: refreshTokenValue,
@@ -187,6 +206,7 @@ export const useAuthStore = create<AuthState>()(
           });
         };
         const clearSession = (): void => {
+          if (isSuperseded()) return;
           tokenStorage.clearTokens();
           set({
             accessToken: null,
@@ -199,6 +219,7 @@ export const useAuthStore = create<AuthState>()(
 
         let retryableFailure = false;
         const keepSessionForRetry = (): void => {
+          if (isSuperseded()) return;
           retryableFailure = true;
           set({ isLoading: false });
         };
@@ -217,6 +238,7 @@ export const useAuthStore = create<AuthState>()(
               // localStorage may have been wiped by the Telegram WebView; try to
               // recover the refresh token from Telegram CloudStorage before giving up.
               refreshToken = await restoreRefreshTokenFromCloud();
+              if (isSuperseded()) return;
               if (!refreshToken) {
                 set({ isLoading: false, isAuthenticated: false });
                 return;
@@ -225,11 +247,17 @@ export const useAuthStore = create<AuthState>()(
 
             if (!isTokenValid(accessToken)) {
               const newToken = await tokenRefreshManager.refreshAccessToken();
+              if (isSuperseded()) return;
               if (newToken) {
                 const user = await authApi.getMe();
+                if (isSuperseded()) return;
                 await get().checkAdminStatus();
+                if (isSuperseded()) return;
                 applySession(newToken, refreshToken, user);
-              } else if (tokenRefreshManager.lastFailureWasTransport) {
+              } else if (
+                tokenRefreshManager.lastFailureWasTransport ||
+                tokenRefreshManager.lastFailureWasPersistence
+              ) {
                 // Backend unreachable, not a rejected token — keep the session
                 // (don't wipe tokens) so the ServiceUnavailableScreen can resume
                 // once the backend returns. Just stop the bootstrap loader.
@@ -242,21 +270,31 @@ export const useAuthStore = create<AuthState>()(
 
             try {
               const user = await authApi.getMe();
+              if (isSuperseded()) return;
               await get().checkAdminStatus();
+              if (isSuperseded()) return;
               applySession(accessToken, refreshToken, user);
             } catch (error) {
+              if (isSuperseded()) return;
               if (isBackendUnavailableError(error)) throw error;
               const newToken = await tokenRefreshManager.refreshAccessToken();
+              if (isSuperseded()) return;
               if (newToken) {
                 try {
                   const user = await authApi.getMe();
+                  if (isSuperseded()) return;
                   await get().checkAdminStatus();
+                  if (isSuperseded()) return;
                   applySession(newToken, refreshToken, user);
                 } catch (error) {
+                  if (isSuperseded()) return;
                   if (isBackendUnavailableError(error)) throw error;
                   clearSession();
                 }
-              } else if (tokenRefreshManager.lastFailureWasTransport) {
+              } else if (
+                tokenRefreshManager.lastFailureWasTransport ||
+                tokenRefreshManager.lastFailureWasPersistence
+              ) {
                 // Backend unreachable, not a rejected token — keep the session
                 // (don't wipe tokens) so the ServiceUnavailableScreen can resume
                 // once the backend returns. Just stop the bootstrap loader.
@@ -266,6 +304,7 @@ export const useAuthStore = create<AuthState>()(
               }
             }
           } catch (error) {
+            if (isSuperseded()) return;
             // A profile request may fail after a successful refresh as well.
             // Keep credentials and allow recovery to rerun the incomplete boot.
             if (isBackendUnavailableError(error)) {
@@ -296,11 +335,13 @@ export const useAuthStore = create<AuthState>()(
         consumeCampaignSlug();
         consumeReferralCode();
         tokenStorage.setTokens(response.access_token, response.refresh_token);
+        authRevision += 1;
         set({
           accessToken: response.access_token,
           refreshToken: response.refresh_token,
           user: response.user,
           isAuthenticated: true,
+          isLoading: false,
           pendingCampaignBonus: response.campaign_bonus || null,
         });
         await get().checkAdminStatus();
@@ -318,11 +359,13 @@ export const useAuthStore = create<AuthState>()(
         consumeCampaignSlug();
         consumeReferralCode();
         tokenStorage.setTokens(response.access_token, response.refresh_token);
+        authRevision += 1;
         set({
           accessToken: response.access_token,
           refreshToken: response.refresh_token,
           user: response.user,
           isAuthenticated: true,
+          isLoading: false,
           pendingCampaignBonus: response.campaign_bonus || null,
         });
         await get().checkAdminStatus();
@@ -340,11 +383,13 @@ export const useAuthStore = create<AuthState>()(
         consumeCampaignSlug();
         consumeReferralCode();
         tokenStorage.setTokens(response.access_token, response.refresh_token);
+        authRevision += 1;
         set({
           accessToken: response.access_token,
           refreshToken: response.refresh_token,
           user: response.user,
           isAuthenticated: true,
+          isLoading: false,
           pendingCampaignBonus: response.campaign_bonus || null,
         });
         await get().checkAdminStatus();
@@ -357,11 +402,13 @@ export const useAuthStore = create<AuthState>()(
         consumeCampaignSlug();
         consumeReferralCode();
         tokenStorage.setTokens(response.access_token, response.refresh_token);
+        authRevision += 1;
         set({
           accessToken: response.access_token,
           refreshToken: response.refresh_token,
           user: response.user,
           isAuthenticated: true,
+          isLoading: false,
           pendingCampaignBonus: response.campaign_bonus || null,
         });
         await get().checkAdminStatus();
@@ -381,30 +428,72 @@ export const useAuthStore = create<AuthState>()(
         consumeCampaignSlug();
         consumeReferralCode();
         tokenStorage.setTokens(response.access_token, response.refresh_token);
+        authRevision += 1;
         set({
           accessToken: response.access_token,
           refreshToken: response.refresh_token,
           user: response.user,
           isAuthenticated: true,
+          isLoading: false,
           pendingCampaignBonus: response.campaign_bonus || null,
         });
         await get().checkAdminStatus();
       },
 
       loginWithDeepLink: async (token, campaignSlug) => {
-        const response = await authApi.pollDeepLinkToken(token, campaignSlug);
-        if (!response.access_token || !response.refresh_token) {
-          throw new Error('Invalid auth response: missing tokens');
+        if (consumedDeepLinkTokens.has(token)) {
+          const currentAccessToken = tokenStorage.getAccessToken();
+          if (get().isAuthenticated && isTokenValid(currentAccessToken)) return;
+          throw new Error('This one-time Telegram login link has already been used');
         }
-        tokenStorage.setTokens(response.access_token, response.refresh_token);
-        set({
-          accessToken: response.access_token,
-          refreshToken: response.refresh_token,
-          user: response.user,
-          isAuthenticated: true,
-          pendingCampaignBonus: response.campaign_bonus || null,
-        });
-        await get().checkAdminStatus();
+        if (deepLinkLoginInFlight?.token === token) {
+          return deepLinkLoginInFlight.promise;
+        }
+
+        const loginPromise = (async () => {
+          logDeepLinkAuthStage('poll-started');
+          const response = await authApi.pollDeepLinkToken(token, campaignSlug);
+          if (
+            !response.access_token ||
+            !isTokenValid(response.access_token) ||
+            !response.refresh_token?.trim() ||
+            !response.user ||
+            !Number.isSafeInteger(response.user.id) ||
+            response.user.id <= 0
+          ) {
+            throw new InvalidDeepLinkAuthResponseError();
+          }
+
+          if (consumedDeepLinkTokens.size >= 32) {
+            const oldestToken = consumedDeepLinkTokens.values().next().value;
+            if (oldestToken) consumedDeepLinkTokens.delete(oldestToken);
+          }
+          consumedDeepLinkTokens.add(token);
+
+          tokenStorage.setTokens(response.access_token, response.refresh_token);
+          authRevision += 1;
+          usePermissionStore.getState().reset();
+          set({
+            accessToken: response.access_token,
+            refreshToken: response.refresh_token,
+            user: response.user,
+            isAuthenticated: true,
+            isLoading: false,
+            isAdmin: false,
+            pendingCampaignBonus: response.campaign_bonus || null,
+          });
+          logDeepLinkAuthStage('session-persisted');
+          await get().checkAdminStatus();
+        })();
+
+        deepLinkLoginInFlight = { token, promise: loginPromise };
+        try {
+          await loginPromise;
+        } finally {
+          if (deepLinkLoginInFlight?.promise === loginPromise) {
+            deepLinkLoginInFlight = null;
+          }
+        }
       },
 
       registerWithEmail: async (

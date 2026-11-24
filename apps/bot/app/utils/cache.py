@@ -35,7 +35,7 @@ class CacheService:
             await self.redis_client.close()
             self._connected = False
 
-    async def get(self, key: str) -> Any | None:
+    async def get(self, key: str, *, log_key: bool = True) -> Any | None:
         if not self._connected:
             return None
 
@@ -45,10 +45,20 @@ class CacheService:
                 return json.loads(value)
             return None
         except Exception as e:
-            logger.error('Ошибка получения из кеша', key=key, error=e)
+            if log_key:
+                logger.error('Ошибка получения из кеша', key=key, error=e)
+            else:
+                logger.error('Ошибка получения секрета из кеша', error_type=type(e).__name__)
             return None
 
-    async def set(self, key: str, value: Any, expire: int | timedelta = None) -> bool:
+    async def set(
+        self,
+        key: str,
+        value: Any,
+        expire: int | timedelta = None,
+        *,
+        log_key: bool = True,
+    ) -> bool:
         if not self._connected:
             return False
 
@@ -61,7 +71,10 @@ class CacheService:
             await self.redis_client.set(key, serialized_value, ex=expire)
             return True
         except Exception as e:
-            logger.error('Ошибка записи в кеш', key=key, error=e)
+            if log_key:
+                logger.error('Ошибка записи в кеш', key=key, error=e)
+            else:
+                logger.error('Ошибка записи секрета в кеш', error_type=type(e).__name__)
             return False
 
     async def setnx(self, key: str, value: Any, expire: int | timedelta = None) -> bool:
@@ -86,7 +99,7 @@ class CacheService:
             logger.error('Ошибка setnx в кеш', key=key, error=e)
             return False
 
-    async def getdel(self, key: str) -> Any | None:
+    async def getdel(self, key: str, *, log_key: bool = True) -> Any | None:
         """Atomically get and delete a key (Redis GETDEL).
 
         Returns the deserialized value if it existed, None otherwise.
@@ -100,8 +113,50 @@ class CacheService:
                 return json.loads(value)
             return None
         except Exception as e:
-            logger.error('Ошибка атомарного getdel из кеша', key=key, error=e)
+            if log_key:
+                logger.error('Ошибка атомарного getdel из кеша', key=key, error=e)
+            else:
+                logger.error('Ошибка атомарного чтения секрета из кеша', error_type=type(e).__name__)
             return None
+
+    async def update_json_if_field(
+        self,
+        key: str,
+        field: str,
+        expected: str,
+        updates: dict[str, Any],
+        expire: int,
+    ) -> bool:
+        """Atomically update a JSON cache record when a field has an expected value."""
+        if not self._connected:
+            return False
+
+        script = """
+        local raw = redis.call('GET', KEYS[1])
+        if not raw then return 0 end
+        local value = cjson.decode(raw)
+        if value[ARGV[1]] ~= ARGV[2] then return 0 end
+        local updates = cjson.decode(ARGV[3])
+        for field, replacement in pairs(updates) do
+            value[field] = replacement
+        end
+        redis.call('SET', KEYS[1], cjson.encode(value), 'EX', tonumber(ARGV[4]))
+        return 1
+        """
+        try:
+            result = await self.redis_client.eval(
+                script,
+                1,
+                key,
+                field,
+                expected,
+                json.dumps(updates, default=str),
+                expire,
+            )
+            return result == 1
+        except Exception as e:
+            logger.error('Ошибка атомарного обновления секрета в кеше', error_type=type(e).__name__)
+            return False
 
     async def delete(self, key: str) -> bool:
         if not self._connected:

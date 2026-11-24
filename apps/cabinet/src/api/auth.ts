@@ -14,6 +14,28 @@ import type {
   UserAvatarResponse,
 } from '../types';
 
+export class InvalidDeepLinkAuthResponseError extends Error {
+  constructor() {
+    super('Telegram bot login returned an incomplete authentication response');
+    this.name = 'InvalidDeepLinkAuthResponseError';
+  }
+}
+
+function isDeepLinkAuthResponse(value: unknown): value is AuthResponse {
+  if (!value || typeof value !== 'object') return false;
+  const response = value as Partial<AuthResponse>;
+  return (
+    typeof response.access_token === 'string' &&
+    response.access_token.trim().length > 0 &&
+    typeof response.refresh_token === 'string' &&
+    response.refresh_token.trim().length > 0 &&
+    !!response.user &&
+    typeof response.user === 'object' &&
+    Number.isSafeInteger(response.user.id) &&
+    response.user.id > 0
+  );
+}
+
 export const authApi = {
   loginTelegram: async (
     initData: string,
@@ -362,11 +384,14 @@ export const authApi = {
     // Without this, axios resolves on 202 (it's 2xx), causing
     // loginWithDeepLink to set undefined tokens + isAuthenticated=true,
     // which triggers checkAdminStatus() → 401 → safeRedirectToLogin() → infinite reload.
-    const response = await apiClient.post<AuthResponse>(
+    const response = await apiClient.post<unknown>(
       '/cabinet/auth/deeplink/poll',
       { token, campaign_slug: campaignSlug || undefined },
       { validateStatus: (status) => status === 200 },
     );
+    if (!isDeepLinkAuthResponse(response.data)) {
+      throw new InvalidDeepLinkAuthResponseError();
+    }
     return response.data;
   },
 

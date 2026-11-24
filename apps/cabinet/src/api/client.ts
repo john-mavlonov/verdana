@@ -79,6 +79,10 @@ function isAuthEndpoint(url: string | undefined): boolean {
   return AUTH_ENDPOINTS.some((endpoint) => url.startsWith(endpoint));
 }
 
+function isAdminAuthorizationEndpoint(url: string | undefined): boolean {
+  return Boolean(url && /\/cabinet\/auth\/me\/(?:is-admin|permissions)(?:[?#]|$)/.test(url));
+}
+
 apiClient.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
   // Let axios set the correct multipart/form-data header with boundary for FormData
   if (config.data instanceof FormData && config.headers) {
@@ -92,11 +96,11 @@ apiClient.interceptors.request.use(async (config: InternalAxiosRequestConfig) =>
       const newToken = await tokenRefreshManager.refreshAccessToken();
       if (newToken) {
         token = newToken;
-      } else if (tokenRefreshManager.lastFailureWasTransport) {
-        // Backend unreachable (not a rejected token): keep the session intact so
-        // the ServiceUnavailableScreen can auto-recover once the backend returns,
-        // instead of wiping tokens and stranding the user on /login. Let the
-        // request go out with the stale token; it will fail and be handled.
+      } else if (
+        tokenRefreshManager.lastFailureWasTransport ||
+        tokenRefreshManager.lastFailureWasPersistence
+      ) {
+        // A transient backend or storage failure must not destroy saved credentials.
         return config;
       } else {
         tokenStorage.clearTokens();
@@ -268,6 +272,10 @@ apiClient.interceptors.response.use(
       return Promise.reject(error);
     }
 
+    if (error.response?.status === 401 && isAdminAuthorizationEndpoint(originalRequest.url)) {
+      return Promise.reject(error);
+    }
+
     if (error.response?.status === 401 && !originalRequest._retry) {
       const requestUrl = originalRequest.url || '';
 
@@ -283,9 +291,11 @@ apiClient.interceptors.response.use(
           originalRequest.headers.Authorization = `Bearer ${newToken}`;
         }
         return apiClient(originalRequest);
-      } else if (tokenRefreshManager.lastFailureWasTransport) {
-        // Backend died between the 401 and the refresh: keep the session so the
-        // ServiceUnavailableScreen can recover, rather than logging the user out.
+      } else if (
+        tokenRefreshManager.lastFailureWasTransport ||
+        tokenRefreshManager.lastFailureWasPersistence
+      ) {
+        // Do not erase a session on a recoverable transport or storage failure.
       } else {
         tokenStorage.clearTokens();
         safeRedirectToLogin();

@@ -43,6 +43,8 @@ interface PermissionState {
   reset: () => void;
 }
 
+let permissionsRevision = 0;
+
 export const usePermissionStore = create<PermissionState>((set, get) => ({
   permissions: [],
   roles: [],
@@ -50,8 +52,10 @@ export const usePermissionStore = create<PermissionState>((set, get) => ({
   isLoaded: false,
 
   fetchPermissions: async () => {
+    const revision = ++permissionsRevision;
     try {
       const response = await apiClient.get<PermissionsResponse>('/cabinet/auth/me/permissions');
+      if (revision !== permissionsRevision) return;
       set({
         permissions: response.data.permissions,
         roles: response.data.roles,
@@ -59,6 +63,7 @@ export const usePermissionStore = create<PermissionState>((set, get) => ({
         isLoaded: true,
       });
     } catch {
+      if (revision !== permissionsRevision) return;
       set({
         permissions: [],
         roles: [],
@@ -89,6 +94,7 @@ export const usePermissionStore = create<PermissionState>((set, get) => ({
   },
 
   reset: () => {
+    permissionsRevision += 1;
     set({
       permissions: [],
       roles: [],

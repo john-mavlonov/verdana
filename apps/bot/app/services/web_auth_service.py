@@ -38,43 +38,40 @@ async def create_web_auth_token() -> str:
         'status': 'pending',
         'created_at': datetime.now(UTC).isoformat(),
     }
-    stored = await cache.set(key, value, expire=WEB_AUTH_TOKEN_TTL)
+    stored = await cache.set(key, value, expire=WEB_AUTH_TOKEN_TTL, log_key=False)
     if not stored:
         logger.error('Failed to store web auth token in Redis')
         raise RuntimeError('Failed to create web auth token')
 
-    logger.debug('Web auth token created', token_prefix=token[:8])
+    logger.debug('Web auth token created')
     return token
 
 
 async def link_web_auth_token(token: str, telegram_id: int, user_id: int) -> bool:
     """Link a web auth token to a Telegram user (called by bot on /start).
 
-    Atomically takes the token (GETDEL) so only one caller can win the race.
-    Returns True if token was found and linked, False if expired/invalid.
+    The Redis compare-and-update is atomic, so polling can observe either the
+    pending or linked state but never a temporary missing key.
     """
     key = cache_key(WEB_AUTH_PREFIX, token)
-    # Atomically take the token — only one concurrent caller can succeed
-    data: Any = await cache.getdel(key)
+    linked = await cache.update_json_if_field(
+        key,
+        'status',
+        'pending',
+        {
+            'status': 'linked',
+            'telegram_id': telegram_id,
+            'user_id': user_id,
+            'linked_at': datetime.now(UTC).isoformat(),
+        },
+        expire=WEB_AUTH_LINKED_TTL,
+    )
 
-    if not data or not isinstance(data, dict):
-        logger.warning('Web auth token not found or expired', token_prefix=token[:8])
+    if not linked:
+        logger.warning('Web auth token not found, expired, or already linked')
         return False
 
-    if data.get('status') != 'pending':
-        logger.warning('Web auth token already used', token_prefix=token[:8])
-        return False
-
-    # Update token with user info
-    data['status'] = 'linked'
-    data['telegram_id'] = telegram_id
-    data['user_id'] = user_id
-    data['linked_at'] = datetime.now(UTC).isoformat()
-
-    # Re-store with reduced TTL (only needs to survive the poll window)
-    await cache.set(key, data, expire=WEB_AUTH_LINKED_TTL)
-
-    logger.info('Web auth token linked', token_prefix=token[:8], telegram_id=telegram_id)
+    logger.info('Web auth token linked', telegram_id=telegram_id)
     return True
 
 
@@ -87,7 +84,7 @@ async def poll_web_auth_token(token: str) -> dict[str, Any] | None:
         - dict with status='linked' and user_id/telegram_id if linked
     """
     key = cache_key(WEB_AUTH_PREFIX, token)
-    data: Any = await cache.get(key)
+    data: Any = await cache.get(key, log_key=False)
 
     if not data or not isinstance(data, dict):
         return None
@@ -102,7 +99,7 @@ async def consume_web_auth_token(token: str) -> dict[str, Any] | None:
     Returns the token data or None.
     """
     key = cache_key(WEB_AUTH_PREFIX, token)
-    data = await cache.getdel(key)
+    data = await cache.getdel(key, log_key=False)
     if not data or not isinstance(data, dict):
         return None
     return data
