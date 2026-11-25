@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from app.cabinet.schemas.broadcasts import CustomBroadcastButton
+from app.cabinet.schemas.broadcasts import BroadcastButtonOverride, CustomBroadcastButton
 from app.handlers.admin.messages import create_broadcast_keyboard
 
 
@@ -58,3 +58,29 @@ def test_schema_defaults_to_none_and_rejects_garbage():
 
     with pytest.raises(ValidationError):
         CustomBroadcastButton(label='Меню', action_value='menu_main', icon_custom_emoji_id='not-a-number')
+
+
+def test_builtin_button_override_keeps_action_and_applies_text_and_premium_emoji():
+    keyboard = create_broadcast_keyboard(
+        ['home'],
+        button_overrides={
+            'home': {
+                'label': 'Открыть меню',
+                'icon_custom_emoji_id': EMOJI_ID,
+            }
+        },
+    )
+
+    button = keyboard.inline_keyboard[0][0]
+    assert button.text == 'Открыть меню'
+    assert button.callback_data == 'back_to_menu'
+    assert button.icon_custom_emoji_id == EMOJI_ID
+
+
+def test_button_override_schema_normalizes_text_and_validates_emoji_id():
+    override = BroadcastButtonOverride(label='  Открыть меню  ', icon_custom_emoji_id=EMOJI_ID)
+    assert override.label == 'Открыть меню'
+    assert override.icon_custom_emoji_id == EMOJI_ID
+
+    with pytest.raises(ValidationError):
+        BroadcastButtonOverride(icon_custom_emoji_id='not-a-number')

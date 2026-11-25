@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
   adminBroadcastsApi,
+  type BroadcastButtonOverride,
   type CombinedBroadcastCreateRequest,
   type CustomBroadcastButton,
 } from '../api/adminBroadcasts';
@@ -77,6 +78,7 @@ export default function AdminBroadcastCreate() {
   const [telegramSentId, setTelegramSentId] = useState<number | null>(null);
   const captionLength = useMemo(() => telegramCaptionLength(messageText), [messageText]);
   const [selectedButtons, setSelectedButtons] = useState<string[]>(['home']);
+  const [buttonOverrides, setButtonOverrides] = useState<Record<string, BroadcastButtonOverride>>({});
   const [customButtons, setCustomButtons] = useState<CustomBroadcastButton[]>([]);
   const [isAddingCustomButton, setIsAddingCustomButton] = useState(false);
   const [newButtonLabel, setNewButtonLabel] = useState('');
@@ -112,7 +114,12 @@ export default function AdminBroadcastCreate() {
     mediaType === 'photo' || mediaType === 'video' ? mediaType : null;
 
   const previewButtonRows = useMemo(() => {
-    const rows: { text: string; url?: string; callback_data?: string }[][] = [];
+    const rows: {
+      text: string;
+      url?: string;
+      callback_data?: string;
+      icon_custom_emoji_id?: string;
+    }[][] = [];
     if (selectedButtons.length > 0) {
       const presetLabels: Record<string, string> = {
         balance: t('admin.broadcasts.btnBalance', 'Пополнить баланс'),
@@ -127,7 +134,15 @@ export default function AdminBroadcastCreate() {
         home: t('admin.broadcasts.btnHome', 'На главную'),
       };
       for (const id of selectedButtons) {
-        rows.push([{ text: presetLabels[id] || id, callback_data: id }]);
+        rows.push([
+          {
+            text: buttonOverrides[id]?.label?.trim() || presetLabels[id] || id,
+            callback_data: id,
+            ...(buttonOverrides[id]?.icon_custom_emoji_id
+              ? { icon_custom_emoji_id: buttonOverrides[id].icon_custom_emoji_id }
+              : {}),
+          },
+        ]);
       }
     }
     for (const cb of customButtons) {
@@ -137,11 +152,12 @@ export default function AdminBroadcastCreate() {
           ...(cb.action_type === 'url'
             ? { url: cb.action_value }
             : { callback_data: cb.action_value }),
+          ...(cb.icon_custom_emoji_id ? { icon_custom_emoji_id: cb.icon_custom_emoji_id } : {}),
         },
       ]);
     }
     return rows;
-  }, [selectedButtons, customButtons, t]);
+  }, [selectedButtons, buttonOverrides, customButtons, t]);
 
   // Fetch Telegram filters
   const { data: filtersData, isLoading: filtersLoading } = useQuery({
@@ -247,6 +263,35 @@ export default function AdminBroadcastCreate() {
     }
   };
 
+  const updateButtonOverride = (
+    buttonKey: string,
+    field: 'label' | 'icon_custom_emoji_id',
+    value: string,
+  ) => {
+    setButtonOverrides((previous) => ({
+      ...previous,
+      [buttonKey]: { ...previous[buttonKey], [field]: value },
+    }));
+  };
+
+  const normalizedButtonOverrides = useMemo(() => {
+    const normalized: Record<string, BroadcastButtonOverride> = {};
+    for (const [key, override] of Object.entries(buttonOverrides)) {
+      const next: BroadcastButtonOverride = {};
+      const label = override.label?.trim();
+      const emojiId = override.icon_custom_emoji_id?.trim();
+      if (label) next.label = label;
+      if (emojiId) next.icon_custom_emoji_id = emojiId;
+      if (Object.keys(next).length > 0) normalized[key] = next;
+    }
+    return normalized;
+  }, [buttonOverrides]);
+
+  const buttonOverridesValid = selectedButtons.every((buttonKey) => {
+    const emojiId = buttonOverrides[buttonKey]?.icon_custom_emoji_id?.trim();
+    return !emojiId || /^\d{1,64}$/.test(emojiId);
+  });
+
   // Toggle button
   const toggleButton = (key: string) => {
     setSelectedButtons((prev) =>
@@ -299,7 +344,8 @@ export default function AdminBroadcastCreate() {
     telegramEnabled &&
     isAudienceComplete(telegramAudience) &&
     messageText.trim().length > 0 &&
-    !captionTooLong;
+    !captionTooLong &&
+    buttonOverridesValid;
   const isEmailValid =
     emailEnabled &&
     isAudienceComplete(emailAudience) &&
@@ -327,6 +373,7 @@ export default function AdminBroadcastCreate() {
         audience: telegramAudience,
         message_text: messageText,
         selected_buttons: selectedButtons,
+        button_overrides: normalizedButtonOverrides,
         custom_buttons: customButtons.length > 0 ? customButtons : undefined,
         category,
       };
@@ -358,6 +405,7 @@ export default function AdminBroadcastCreate() {
         audience: telegramAudience,
         message_text: messageText,
         selected_buttons: selectedButtons,
+        button_overrides: normalizedButtonOverrides,
         custom_buttons: customButtons.length > 0 ? customButtons : undefined,
         category,
       };
@@ -628,6 +676,62 @@ export default function AdminBroadcastCreate() {
                 </button>
               ))}
             </div>
+            {selectedButtons.length > 0 && (
+              <div className="mt-3 flex flex-col gap-3">
+                {buttonsData?.buttons
+                  .filter((button) => selectedButtons.includes(button.key))
+                  .map((button) => {
+                    const emojiId = buttonOverrides[button.key]?.icon_custom_emoji_id ?? '';
+                    const invalidEmojiId = !!emojiId.trim() && !/^\d{1,64}$/.test(emojiId.trim());
+                    return (
+                      <div
+                        key={button.key}
+                        className="flex flex-col gap-2 rounded-lg border border-dark-700 bg-dark-800/50 p-3"
+                      >
+                        <label
+                          htmlFor={`broadcast-button-label-${button.key}`}
+                          className="text-sm font-medium text-dark-300"
+                        >
+                          {button.label}
+                        </label>
+                        <input
+                          id={`broadcast-button-label-${button.key}`}
+                          type="text"
+                          value={buttonOverrides[button.key]?.label ?? ''}
+                          onChange={(event) => updateButtonOverride(button.key, 'label', event.target.value)}
+                          placeholder={button.label}
+                          maxLength={64}
+                          className="input"
+                        />
+                        <label
+                          htmlFor={`broadcast-button-emoji-${button.key}`}
+                          className="text-sm font-medium text-dark-300"
+                        >
+                          {t('admin.broadcasts.premiumEmojiId', 'Telegram Premium Emoji ID')}
+                        </label>
+                        <input
+                          id={`broadcast-button-emoji-${button.key}`}
+                          type="text"
+                          inputMode="numeric"
+                          value={emojiId}
+                          onChange={(event) =>
+                            updateButtonOverride(button.key, 'icon_custom_emoji_id', event.target.value)
+                          }
+                          placeholder={t('admin.broadcasts.premiumEmojiIdPlaceholder', 'Числовой ID emoji')}
+                          maxLength={64}
+                          aria-invalid={invalidEmojiId}
+                          className="input"
+                        />
+                        {invalidEmojiId && (
+                          <p className="text-sm text-error-400" role="alert">
+                            {t('admin.broadcasts.invalidPremiumEmojiId', 'ID должен содержать только цифры.')}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+              </div>
+            )}
           </div>
 
           {/* Custom buttons */}

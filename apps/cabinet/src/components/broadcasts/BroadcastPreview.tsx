@@ -9,6 +9,7 @@ interface PreviewButton {
   text: string;
   url?: string;
   callback_data?: string;
+  icon_custom_emoji_id?: string;
 }
 
 interface TelegramPreviewProps {
@@ -247,6 +248,16 @@ export function TelegramPreview({
                     <button
                       key={ci}
                       type="button"
+                      title={
+                        b.icon_custom_emoji_id
+                          ? `Telegram Premium Emoji ID: ${b.icon_custom_emoji_id}`
+                          : undefined
+                      }
+                      aria-label={
+                        b.icon_custom_emoji_id
+                          ? `${b.text}, Telegram Premium Emoji ${b.icon_custom_emoji_id}`
+                          : b.text
+                      }
                       className="flex-1 rounded-md bg-[#1f2c3a] px-3 py-2 text-sm text-blue-300 hover:bg-[#26384a]"
                     >
                       {b.text}

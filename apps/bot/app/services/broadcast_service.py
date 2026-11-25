@@ -107,6 +107,7 @@ class BroadcastConfig:
     media: BroadcastMediaConfig | None = None
     initiator_name: str | None = None
     custom_buttons: list[dict] | None = None
+    button_overrides: dict[str, dict] | None = None
     category: str = 'system'  # system|news|promo
     audience: BroadcastAudience | None = None
     # Явный список telegram_id вместо резолва target'а. Нужен отправкам, где получатели
@@ -266,7 +267,11 @@ class BroadcastService:
             keyboard = (
                 None
                 if config.keyboard_factory
-                else self._build_keyboard(config.selected_buttons, config.custom_buttons)
+                else self._build_keyboard(
+                    config.selected_buttons,
+                    config.custom_buttons,
+                    config.button_overrides,
+                )
             )
 
             logger.info(
@@ -499,10 +504,15 @@ class BroadcastService:
         self,
         selected_buttons: list[str] | None,
         custom_buttons: list[dict] | None = None,
+        button_overrides: dict[str, dict] | None = None,
     ) -> InlineKeyboardMarkup | None:
         if selected_buttons is None:
             selected_buttons = []
-        return create_broadcast_keyboard(selected_buttons, custom_buttons=custom_buttons)
+        return create_broadcast_keyboard(
+            selected_buttons,
+            custom_buttons=custom_buttons,
+            button_overrides=button_overrides,
+        )
 
     async def _deliver_message(
         self,

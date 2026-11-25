@@ -98,6 +98,23 @@ class BroadcastButtonsResponse(BaseModel):
     buttons: list[BroadcastButton]
 
 
+class BroadcastButtonOverride(BaseModel):
+    """Optional visible text and Telegram Premium emoji for a built-in button."""
+
+    label: str | None = Field(default=None, min_length=1, max_length=64)
+    icon_custom_emoji_id: str | None = Field(default=None, pattern=r'^\d{1,64}$')
+
+    @field_validator('label')
+    @classmethod
+    def validate_label(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            raise ValueError('Button label cannot be blank')
+        return value
+
+
 class CustomBroadcastButton(BaseModel):
     """Custom button for broadcast message."""
 
@@ -144,6 +161,7 @@ class BroadcastCreateRequest(BaseModel):
     target: str
     message_text: str = Field(..., min_length=1, max_length=4000)
     selected_buttons: list[str] = Field(default_factory=lambda: ['home'])
+    button_overrides: dict[str, BroadcastButtonOverride] = Field(default_factory=dict, max_length=7)
     custom_buttons: list[CustomBroadcastButton] = Field(default_factory=list, max_length=10)
     media: BroadcastMediaRequest | None = None
     category: str = Field(default='system', pattern='^(system|news|promo)$')
@@ -276,6 +294,7 @@ class CombinedBroadcastCreateRequest(BaseModel):
     # Telegram-specific fields
     message_text: str | None = Field(default=None, max_length=4000)
     selected_buttons: list[str] = Field(default_factory=lambda: ['home'])
+    button_overrides: dict[str, BroadcastButtonOverride] = Field(default_factory=dict, max_length=7)
     custom_buttons: list[CustomBroadcastButton] = Field(default_factory=list, max_length=10)
     media: BroadcastMediaRequest | None = None
 

@@ -243,7 +243,11 @@ def build_miniapp_or_callback_button(
                     icon_custom_emoji_id=resolved_emoji or None,
                 )
 
-    return InlineKeyboardButton(text=text, callback_data=callback_data)
+    return InlineKeyboardButton(
+        text=text,
+        callback_data=callback_data,
+        icon_custom_emoji_id=icon_custom_emoji_id,
+    )
 
 
 SUBSCRIPTION_EXTEND_CALLBACK = 'subscription_extend'

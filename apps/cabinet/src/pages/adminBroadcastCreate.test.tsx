@@ -225,6 +225,40 @@ it('проверяет длину подписи, позволяет длинн�
   );
 });
 
+it('сохраняет текст и Telegram Premium Emoji выбранной стандартной кнопки', async () => {
+  api.getButtons.mockResolvedValue({
+    buttons: [{ key: 'home', label: 'На главную', default: true }],
+  });
+  await renderPage('/admin/broadcasts/create');
+  fireEvent.change(screen.getByRole('combobox', { name: 'admin.broadcasts.audience.field' }), {
+    target: { value: 'basic' },
+  });
+  fireEvent.change(screen.getByPlaceholderText('admin.broadcasts.messageTextPlaceholder'), {
+    target: { value: 'Test message' },
+  });
+  fireEvent.change(await screen.findByLabelText('На главную'), {
+    target: { value: 'Открыть кабинет' },
+  });
+  fireEvent.change(screen.getByLabelText('admin.broadcasts.premiumEmojiId'), {
+    target: { value: '5368324170671202286' },
+  });
+
+  fireEvent.click(screen.getByRole('button', { name: 'admin.broadcasts.send' }));
+  await waitFor(() =>
+    expect(api.createCombined).toHaveBeenCalledWith(
+      expect.objectContaining({
+        button_overrides: {
+          home: {
+            label: 'Открыть кабинет',
+            icon_custom_emoji_id: '5368324170671202286',
+          },
+        },
+      }),
+      expect.anything(),
+    ),
+  );
+});
+
 it('при частичном успехе двух каналов не отправляет Telegram повторно', async () => {
   api.createCombined
     .mockResolvedValueOnce({ id: 900 })

@@ -1,7 +1,7 @@
 """Admin routes for broadcasts in cabinet."""
 
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Any, Literal
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -56,6 +56,16 @@ from ..schemas.broadcasts import (
 logger = structlog.get_logger(__name__)
 
 router = APIRouter(prefix='/admin/broadcasts', tags=['Cabinet Admin Broadcasts'])
+
+
+def _serialize_button_overrides(overrides: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    unknown = set(overrides) - set(BROADCAST_BUTTONS)
+    if unknown:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f'Unknown broadcast button key: {", ".join(sorted(unknown))}',
+        )
+    return {key: value.model_dump(exclude_unset=True) for key, value in overrides.items()}
 
 
 # ============ Filter Labels ============
@@ -618,6 +628,7 @@ async def create_broadcast(
         media=media_config,
         initiator_name=admin.username or f'Admin #{admin.id}',
         custom_buttons=[btn.model_dump() for btn in request.custom_buttons] if request.custom_buttons else None,
+        button_overrides=_serialize_button_overrides(request.button_overrides),
         category=request.category,
     )
 
@@ -893,6 +904,7 @@ async def create_combined_broadcast(
             media=media_config,
             initiator_name=admin_name,
             custom_buttons=[btn.model_dump() for btn in request.custom_buttons] if request.custom_buttons else None,
+            button_overrides=_serialize_button_overrides(request.button_overrides),
             category=request.category,
         )
 

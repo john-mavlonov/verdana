@@ -85,6 +85,12 @@ export interface BroadcastButtonsResponse {
   buttons: BroadcastButton[];
 }
 
+export interface BroadcastButtonOverride {
+  label?: string;
+  /** Telegram Premium custom emoji ID shown before this built-in button's text. */
+  icon_custom_emoji_id?: string;
+}
+
 export interface CustomBroadcastButton {
   label: string;
   action_type: 'callback' | 'url';
@@ -121,6 +127,7 @@ export interface CombinedBroadcastCreateRequest {
   // Telegram fields
   message_text?: string;
   selected_buttons?: string[];
+  button_overrides?: Record<string, BroadcastButtonOverride>;
   custom_buttons?: CustomBroadcastButton[];
   media?: BroadcastMedia;
   // Email fields

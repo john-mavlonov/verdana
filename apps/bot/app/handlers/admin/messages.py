@@ -109,10 +109,12 @@ def create_broadcast_keyboard(
     selected_buttons: list,
     language: str = 'ru',
     custom_buttons: list[dict] | None = None,
+    button_overrides: dict[str, dict] | None = None,
 ) -> types.InlineKeyboardMarkup | None:
     selected_buttons = selected_buttons or []
     keyboard: list[list[types.InlineKeyboardButton]] = []
     button_config_map = get_broadcast_button_config(language)
+    button_overrides = button_overrides or {}
 
     for row in BUTTON_ROWS:
         row_buttons: list[types.InlineKeyboardButton] = []
@@ -120,17 +122,25 @@ def create_broadcast_keyboard(
             if button_key not in selected_buttons:
                 continue
             button_config = button_config_map[button_key]
+            override = button_overrides.get(button_key, {})
+            text = override.get('label') or button_config['text']
+            icon_emoji = override.get('icon_custom_emoji_id') or None
             if settings.is_cabinet_mode() and button_key in CABINET_MINIAPP_BUTTON_KEYS:
                 row_buttons.append(
                     build_miniapp_or_callback_button(
-                        text=button_config['text'],
+                        text=text,
                         callback_data=button_config['callback'],
                         cabinet_path=BUTTON_KEY_TO_CABINET_PATH.get(button_key, ''),
+                        icon_custom_emoji_id=icon_emoji,
                     )
                 )
             else:
                 row_buttons.append(
-                    types.InlineKeyboardButton(text=button_config['text'], callback_data=button_config['callback'])
+                    types.InlineKeyboardButton(
+                        text=text,
+                        callback_data=button_config['callback'],
+                        icon_custom_emoji_id=icon_emoji,
+                    )
                 )
         if row_buttons:
             keyboard.append(row_buttons)
