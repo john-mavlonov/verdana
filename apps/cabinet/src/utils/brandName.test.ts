@@ -27,6 +27,11 @@ describe('brand name formatting', () => {
     expect(stripBrandNameMarkup('{red}Bedo{#123456}laga')).toBe('Bedolaga');
   });
 
+  it('handles missing branding names without throwing', () => {
+    expect(parseBrandName(undefined)).toEqual([{ text: '', color: undefined }]);
+    expect(stripBrandNameMarkup(undefined)).toBe('');
+  });
+
   it('provides a loaded font stack for saved choices', () => {
     expect(getBrandFontStack('Inter')).toBe('Inter, sans-serif');
     expect(getBrandFontStack('unknown-family')).toBeUndefined();

@@ -325,28 +325,29 @@ export interface BrandNameSegment {
   color?: string;
 }
 
-export function parseBrandName(name: string): BrandNameSegment[] {
+export function parseBrandName(name: string | null | undefined): BrandNameSegment[] {
+  const source = typeof name === 'string' ? name : '';
   const segments: BrandNameSegment[] = [];
   const colorPattern = /\{([^{}]+)\}/g;
   let cursor = 0;
   let activeColor: string | undefined;
 
-  for (const match of name.matchAll(colorPattern)) {
+  for (const match of source.matchAll(colorPattern)) {
     const color = match[1];
     if (!color || !isCssColor(color)) continue;
     const start = match.index ?? cursor;
-    if (start > cursor) segments.push({ text: name.slice(cursor, start), color: activeColor });
+    if (start > cursor) segments.push({ text: source.slice(cursor, start), color: activeColor });
     activeColor = color;
     cursor = start + match[0].length;
   }
 
-  if (cursor < name.length || segments.length === 0) {
-    segments.push({ text: name.slice(cursor), color: activeColor });
+  if (cursor < source.length || segments.length === 0) {
+    segments.push({ text: source.slice(cursor), color: activeColor });
   }
   return segments;
 }
 
-export function stripBrandNameMarkup(name: string): string {
+export function stripBrandNameMarkup(name: string | null | undefined): string {
   return parseBrandName(name)
     .map((segment) => segment.text)
     .join('');
