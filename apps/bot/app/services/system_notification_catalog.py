@@ -110,6 +110,18 @@ MANUAL_TYPES = frozenset(
 
 SENSITIVE_VARIABLE_PARTS = ('password', 'token', 'secret', 'credential', 'jwt')
 _TEMPLATE_VARIABLE_RE = re.compile(r'\{([a-zA-Z_][a-zA-Z0-9_]*)')
+_DEFAULT_TEMPLATE_VARIABLE_ALIASES: dict[str, dict[str, str]] = {
+    'traffic_reset': {'v0': 'reset_gb', 'v1': 'tariff_label', 'v2': 'current_limit_gb'},
+    'referral_bonus': {'value1': 'formatted_reward'},
+    'referral_registered': {'value1': 'referral_name'},
+    'referral_welcome': {'value1': 'referrer_name'},
+}
+_BAN_TEMPLATE_SETTING_KEYS = {
+    'BAN_DEFAULT_PUNISHMENT': 'BAN_MSG_PUNISHMENT',
+    'BAN_DEFAULT_REVOKE': 'BAN_MSG_REVOKE',
+    'BAN_DEFAULT_ENABLED': 'BAN_MSG_ENABLED',
+    'BAN_DEFAULT_WARNING': 'BAN_MSG_WARNING',
+}
 
 _DEFAULT_TEXT_TEMPLATES: dict[str, tuple[tuple[str, str], ...]] = {
     'balance_topup': (
@@ -170,6 +182,76 @@ _DEFAULT_TEXT_TEMPLATES: dict[str, tuple[tuple[str, str], ...]] = {
         ('PROMO_GROUP_AUTO_ASSIGNED', 'С назначенными скидками'),
         ('PROMO_GROUP_AUTO_ASSIGNED_NO_DISCOUNTS', 'Без дополнительных скидок'),
     ),
+    'traffic_reset': (('DAILY_NOTICE_002', 'Сброс докупленного трафика'),),
+    'ban_notification': (
+        ('BAN_DEFAULT_PUNISHMENT', 'Обычная блокировка'),
+        ('BAN_DEFAULT_REVOKE', 'Блокировка со сбросом ключей'),
+    ),
+    'unban_notification': (('BAN_DEFAULT_ENABLED', 'Аккаунт разблокирован'),),
+    'warning_notification': (('BAN_DEFAULT_WARNING', 'Предупреждение'),),
+    'referral_bonus': (('REFERRAL_GIFT_UI_006', 'Реферальное вознаграждение'),),
+    'referral_registered': (('REFERRAL_GIFT_UI_011', 'Новый реферал'),),
+    'referral_welcome': (('REFERRAL_GIFT_UI_007', 'Приветствие нового реферала'),),
+    'ticket_reply': (('TICKET_REPLY_NOTIFICATION', 'Ответ по тикету'),),
+}
+
+_DEFAULT_LITERAL_TEXT_TEMPLATES: dict[str, tuple[tuple[str, str, str, str], ...]] = {
+    'partner_application_approved': (
+        (
+            'partner_approved_without_comment',
+            'Без комментария',
+            'Without a comment',
+            '✅ Ваша заявка на партнёрство одобрена!\nКомиссия: {commission_percent}%',
+        ),
+        (
+            'partner_approved_with_comment',
+            'С комментарием',
+            'With a comment',
+            '✅ Ваша заявка на партнёрство одобрена!\nКомиссия: {commission_percent}%\n{comment}',
+        ),
+    ),
+    'partner_application_rejected': (
+        (
+            'partner_rejected_without_comment',
+            'Без причины',
+            'Without a reason',
+            '❌ Ваша заявка на партнёрство отклонена.',
+        ),
+        (
+            'partner_rejected_with_comment',
+            'С причиной',
+            'With a reason',
+            '❌ Ваша заявка на партнёрство отклонена.\nПричина: {comment}',
+        ),
+    ),
+    'withdrawal_approved': (
+        (
+            'withdrawal_approved_without_comment',
+            'Без комментария',
+            'Without a comment',
+            '✅ Ваш запрос на вывод {formatted_amount} одобрен.',
+        ),
+        (
+            'withdrawal_approved_with_comment',
+            'С комментарием',
+            'With a comment',
+            '✅ Ваш запрос на вывод {formatted_amount} одобрен.\n{comment}',
+        ),
+    ),
+    'withdrawal_rejected': (
+        (
+            'withdrawal_rejected_without_comment',
+            'Без причины',
+            'Without a reason',
+            '❌ Ваш запрос на вывод {formatted_amount} отклонён.',
+        ),
+        (
+            'withdrawal_rejected_with_comment',
+            'С причиной',
+            'With a reason',
+            '❌ Ваш запрос на вывод {formatted_amount} отклонён.\nПричина: {comment}',
+        ),
+    ),
 }
 
 _DEFAULT_BUTTON_PROFILES: dict[str, str] = {
@@ -198,6 +280,10 @@ _DEFAULT_BUTTON_PROFILES: dict[str, str] = {
     'webhook_device_deleted': 'subscription_close',
     'webhook_torrent_detected': 'subscription_close',
     'promo_group_auto_assigned': 'close',
+    'ban_notification': 'delete',
+    'unban_notification': 'delete',
+    'warning_notification': 'delete',
+    'ticket_reply': 'ticket_reply',
 }
 
 _DEFAULT_CONTEXT_VARS: dict[str, tuple[str, ...]] = {
@@ -213,6 +299,17 @@ _DEFAULT_CONTEXT_VARS: dict[str, tuple[str, ...]] = {
     'webhook_sub_expired': ('subscription_id',),
     'webhook_sub_deleted': ('subscription_id',),
     'webhook_sub_expiring': ('subscription_id',),
+    'traffic_reset': ('reset_gb', 'tariff_label', 'current_limit_gb'),
+    'ban_notification': ('ip_count', 'limit', 'ban_minutes', 'node_info'),
+    'warning_notification': ('warning_message',),
+    'referral_bonus': ('formatted_reward',),
+    'referral_registered': ('referral_name',),
+    'referral_welcome': ('referrer_name',),
+    'partner_application_approved': ('commission_percent', 'comment'),
+    'partner_application_rejected': ('comment',),
+    'withdrawal_approved': ('formatted_amount', 'comment'),
+    'withdrawal_rejected': ('formatted_amount', 'comment'),
+    'ticket_reply': ('ticket_id', 'reply_preview'),
 }
 
 _NOTIFICATION_SETTINGS: dict[str, tuple[str, ...]] = {
@@ -369,14 +466,29 @@ def _source_metadata() -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, A
 @lru_cache(maxsize=64)
 def _default_template_context_vars(notification_type: str) -> tuple[str, ...]:
     specs = _DEFAULT_TEXT_TEMPLATES.get(notification_type, ())
-    if not specs:
-        return ()
+    aliases = _DEFAULT_TEMPLATE_VARIABLE_ALIASES.get(notification_type, {})
     from app.localization.texts import get_texts
 
     texts = get_texts('en')
-    variables = {name for key, _label in specs for name in _TEMPLATE_VARIABLE_RE.findall(str(texts.get(key, '') or ''))}
+    variables = {
+        aliases.get(name, name)
+        for key, _label in specs
+        for name in _TEMPLATE_VARIABLE_RE.findall(str(texts.get(key, '') or ''))
+    }
     variables.update(_DEFAULT_CONTEXT_VARS.get(notification_type, ()))
     return tuple(sorted(variables))
+
+
+def _localized_default_template_text(key: str, message: str) -> str:
+    setting_name = _BAN_TEMPLATE_SETTING_KEYS.get(key)
+    if not setting_name:
+        return message
+
+    from app.config import settings
+
+    configured = getattr(settings, setting_name)
+    original = type(settings).model_fields[setting_name].default
+    return str(configured if configured != original else message)
 
 
 def get_notification_default_templates(
@@ -384,23 +496,35 @@ def get_notification_default_templates(
 ) -> list[dict[str, Any]]:
     value = notification_type.value if isinstance(notification_type, NotificationType) else str(notification_type)
     specs = _DEFAULT_TEXT_TEMPLATES.get(value, ())
-    if not specs:
-        return []
 
     from app.localization.texts import get_texts
 
     texts = get_texts(language)
+    aliases = _DEFAULT_TEMPLATE_VARIABLE_ALIASES.get(value, {})
     templates = []
     for key, label in specs:
-        message = texts.get(key, '')
+        message = str(texts.get(key, '') or '')
         if not message:
             continue
+        message = _localized_default_template_text(key, message)
+        for source, target in aliases.items():
+            message = re.sub(rf'\{{{re.escape(source)}\}}', f'{{{target}}}', message)
         templates.append(
             {
                 'key': key,
                 'label': {'ru': label, 'en': key.replace('_', ' ').title()},
-                'text': str(message),
-                'variables': sorted(set(_TEMPLATE_VARIABLE_RE.findall(str(message)))),
+                'text': message,
+                'variables': sorted(set(_TEMPLATE_VARIABLE_RE.findall(message))),
+            }
+        )
+
+    for key, label_ru, label_en, message in _DEFAULT_LITERAL_TEXT_TEMPLATES.get(value, ()):
+        templates.append(
+            {
+                'key': key,
+                'label': {'ru': label_ru, 'en': label_en},
+                'text': message,
+                'variables': sorted(set(_TEMPLATE_VARIABLE_RE.findall(message))),
             }
         )
 
@@ -437,6 +561,8 @@ def _button_descriptor(button: Any) -> dict[str, Any] | None:
     action_value = str(action_value)
     action_value = re.sub(r'^se:[0-9]+$', 'se:{subscription_id}', action_value)
     action_value = re.sub(r'^claim_discount_[0-9]+$', 'claim_discount_{offer_id}', action_value)
+    action_value = re.sub(r'^view_ticket_[0-9]+$', 'view_ticket_{ticket_id}', action_value)
+    action_value = re.sub(r'^close_ticket_notification_[0-9]+$', 'close_ticket_notification_{ticket_id}', action_value)
     action_value = re.sub(r'(/subscriptions/)[0-9]+(?=/|$)', r'\1{subscription_id}', action_value)
     result = {'text': button.text, 'action_type': action_type, 'action_value': action_value}
     emoji_id = getattr(button, 'icon_custom_emoji_id', None)
@@ -546,6 +672,28 @@ def get_notification_default_buttons(
                 [menu_button('BALANCE_TOPUP', 'balance_topup', 'Top up balance')],
             ]
         )
+    elif profile == 'delete':
+        rows.append(
+            [InlineKeyboardButton(text=texts.get('BAN_NOTICE_016', '🗑 Удалить'), callback_data='ban_notify:delete')]
+        )
+    elif profile == 'ticket_reply':
+        sample_ticket_id = 7319
+        rows.extend(
+            [
+                [
+                    InlineKeyboardButton(
+                        text=texts.get('VIEW_TICKET', '👁️ Посмотреть тикет'),
+                        callback_data=f'view_ticket_{sample_ticket_id}',
+                    )
+                ],
+                [
+                    InlineKeyboardButton(
+                        text=texts.get('CLOSE_NOTIFICATION', '❌ Закрыть уведомление'),
+                        callback_data=f'close_ticket_notification_{sample_ticket_id}',
+                    )
+                ],
+            ]
+        )
 
     if profile in {'renew_close', 'subscription_close', 'connect_close', 'traffic_close', 'close'}:
         rows.append(
@@ -603,6 +751,21 @@ def get_notification_metadata(notification_type: NotificationType | str) -> dict
         'group_name': 'Premium',
         'total_spent': '5 000 ₽',
         'discounts': 'Скидка 10%',
+        'reset_gb': 10,
+        'current_limit_gb': 100,
+        'ip_count': 4,
+        'limit': 3,
+        'ban_minutes': 60,
+        'node_info': 'vpn-node-01',
+        'warning_message': 'Обнаружено нарушение правил сервиса.',
+        'formatted_reward': '100 ₽',
+        'referral_name': 'Алексей',
+        'referrer_name': 'Мария',
+        'commission_percent': 10,
+        'comment': 'Проверка завершена администратором.',
+        'formatted_amount': '500 ₽',
+        'ticket_id': 7319,
+        'reply_preview': 'Пожалуйста, попробуйте подключиться ещё раз.',
         **(samples.get(value, {}) or {}),
     }
     sample_context = {name: sample for name, sample in sample_values.items() if name in context_vars}
@@ -623,7 +786,7 @@ def get_notification_metadata(notification_type: NotificationType | str) -> dict
         'enable_setting_keys': list(get_notification_enable_settings(value)),
         'enabled_from_settings': _setting_enabled(value),
         'default_text_source': 'localized-default' if value in _DEFAULT_TEXT_TEMPLATES else 'existing-handler',
-        'default_text_available': value in _DEFAULT_TEXT_TEMPLATES,
+        'default_text_available': value in _DEFAULT_TEXT_TEMPLATES or value in _DEFAULT_LITERAL_TEXT_TEMPLATES,
     }
 
 

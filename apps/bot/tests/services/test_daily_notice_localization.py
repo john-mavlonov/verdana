@@ -55,7 +55,11 @@ async def test_daily_notices_keep_financial_and_traffic_delivery_payload(monkeyp
     await service._notify_traffic_reset(user, subscription, 50)
     payload = send.await_args.kwargs
     assert payload['notification_type'] == NotificationType.TRAFFIC_RESET
-    assert payload['context'] == {'reset_gb': 50, 'current_limit_gb': 150}
+    assert payload['context'] == {
+        'reset_gb': 50,
+        'current_limit_gb': 150,
+        'tariff_label': get_texts(language).t('PAYMENT_NOTICE_010', '\n📦 Тариф: «{v0}»').format(v0='Оператор'),
+    }
     assert '50' in payload['telegram_message']
     assert '150' in payload['telegram_message']
     _assert_language(payload['telegram_message'], language)

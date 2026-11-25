@@ -848,6 +848,7 @@ class DailySubscriptionService:
 
         context = {
             'reset_gb': reset_gb,
+            'tariff_label': tariff_label,
             'current_limit_gb': subscription.traffic_limit_gb,
         }
 

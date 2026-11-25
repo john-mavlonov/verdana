@@ -18,10 +18,14 @@ _SENSITIVE_KEY = re.compile(
 _HEADER_VALUE = re.compile(
     r"""(?i)(['"]?(?:authorization|proxy-authorization|x-secret|x-merchantid|api[_-]?key)['"]?\s*[:=]\s*)(['"])(.*?)\2"""
 )
+_JWT_VALUE = re.compile(
+    r'(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}(?![A-Za-z0-9_-])'
+)
 
 
 def redact_text(text: str) -> str:
-    return _HEADER_VALUE.sub(lambda match: f'{match[1]}{match[2]}[REDACTED]{match[2]}', text)
+    text = _HEADER_VALUE.sub(lambda match: f'{match[1]}{match[2]}[REDACTED]{match[2]}', text)
+    return _JWT_VALUE.sub('[REDACTED_JWT]', text)
 
 
 def safe_exception_summary(error: BaseException) -> str:

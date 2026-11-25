@@ -1,3 +1,5 @@
+from unittest.mock import AsyncMock, patch
+
 import pytest
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from fastapi import HTTPException
@@ -8,12 +10,14 @@ from app.cabinet.routes.admin_system_notifications import (
     _validate_html_message,
     _validate_media_reference,
     _validated_patch,
+    list_system_notifications,
 )
 from app.services.notification_types import NotificationType
 from app.services.system_notification_catalog import (
     get_notification_default_buttons,
     get_notification_default_templates,
     get_notification_enable_settings,
+    get_notification_metadata,
     get_system_notification_registry,
 )
 from app.services.system_notification_overrides import build_notification_markup
@@ -29,6 +33,28 @@ def test_registry_includes_only_real_notification_types():
     )
 
 
+@pytest.mark.asyncio
+async def test_registry_database_failure_is_logged_and_reraised():
+    error = RuntimeError('database unavailable')
+
+    with (
+        patch('app.cabinet.routes.admin_system_notifications.get_system_notification_registry', return_value=[]),
+        patch(
+            'app.cabinet.routes.admin_system_notifications.get_all_notification_overrides',
+            new_callable=AsyncMock,
+            side_effect=error,
+        ),
+        patch('app.cabinet.routes.admin_system_notifications.logger.error') as log_error,
+    ):
+        with pytest.raises(RuntimeError, match='database unavailable'):
+            await list_system_notifications(_admin=None, db=object())
+
+    log_error.assert_called_once()
+    assert log_error.call_args.args[0] == 'Не удалось загрузить реестр системных уведомлений'
+    assert log_error.call_args.kwargs['endpoint'] == 'GET /cabinet/admin/system-notifications'
+    assert log_error.call_args.kwargs['exc_info'] is True
+
+
 def test_existing_localized_messages_and_buttons_are_exposed_by_language():
     templates = get_notification_default_templates('webhook_sub_expiring', 'en')
     assert [template['key'] for template in templates] == [
@@ -42,6 +68,53 @@ def test_existing_localized_messages_and_buttons_are_exposed_by_language():
     buttons = get_notification_default_buttons('webhook_sub_expiring', 'en')
     assert buttons[-1][0]['action_value'] == 'webhook:close'
     assert buttons[-1][0]['text'] == '✖️ Close'
+
+
+def test_real_automatic_notification_defaults_are_available_in_all_languages():
+    notification_types = (
+        'traffic_reset',
+        'ban_notification',
+        'unban_notification',
+        'warning_notification',
+        'referral_bonus',
+        'referral_registered',
+        'referral_welcome',
+        'partner_application_approved',
+        'partner_application_rejected',
+        'withdrawal_approved',
+        'withdrawal_rejected',
+        'ticket_reply',
+    )
+    registry = {item['notification_type']: item for item in get_system_notification_registry()}
+
+    for notification_type in notification_types:
+        assert registry[notification_type]['default_text_available'] is True
+        for language in ('ru', 'en', 'zh', 'ua', 'fa'):
+            templates = get_notification_default_templates(notification_type, language)
+            assert templates
+            assert all(template['text'].strip() for template in templates)
+
+
+def test_default_templates_use_variables_the_handlers_actually_supply():
+    assert 'reset_gb' in get_notification_default_templates('traffic_reset', 'ru')[0]['variables']
+    assert 'v0' not in get_notification_default_templates('traffic_reset', 'ru')[0]['variables']
+    assert get_notification_default_templates('referral_bonus', 'ru')[0]['variables'] == ['formatted_reward']
+    assert 'referral_name' in get_notification_default_templates('referral_registered', 'ru')[0]['variables']
+    assert 'referrer_name' in get_notification_default_templates('referral_welcome', 'ru')[0]['variables']
+    assert 'commission_percent' in get_notification_default_templates(
+        'partner_application_approved', 'ru'
+    )[0]['variables']
+    assert 'formatted_amount' in get_notification_default_templates('withdrawal_approved', 'ru')[0]['variables']
+    assert 'ticket_id' in get_notification_metadata('ticket_reply')['sample_context']
+
+
+def test_default_keyboard_profiles_include_ban_and_ticket_actions():
+    ban_buttons = get_notification_default_buttons('ban_notification', 'ru')
+    assert ban_buttons[0][0]['action_value'] == 'ban_notify:delete'
+
+    ticket_buttons = get_notification_default_buttons('ticket_reply', 'ru')
+    assert ticket_buttons[0][0]['action_value'] == 'view_ticket_{ticket_id}'
+    assert ticket_buttons[1][0]['action_value'] == 'close_ticket_notification_{ticket_id}'
 
 
 def test_notification_toggles_reuse_existing_system_settings():

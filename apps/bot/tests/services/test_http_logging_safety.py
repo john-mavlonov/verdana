@@ -128,6 +128,26 @@ def test_container_cycles_and_header_strings():
     assert 'sentinel-' not in safe_value("headers={'X-Secret': 'sentinel-secret', 'Authorization': 'sentinel-bearer'}")
 
 
+def test_jwt_like_values_are_redacted_from_urls_and_tracebacks():
+    from app.logging_safety import redact_text, safe_event, safe_traceback
+
+    token = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJzZW50aW5lbCJ9.c2lnbmF0dXJl'
+    url_error = f'Request failed: {token}/api/internal-squads'
+
+    assert token not in redact_text(url_error)
+    structured_event = safe_event({'event': url_error, 'error': url_error})
+    assert token not in str(structured_event)
+    assert '[REDACTED_JWT]' in structured_event['error']
+
+    try:
+        raise ValueError(url_error)
+    except ValueError as error:
+        rendered = safe_traceback((type(error), error, error.__traceback__))
+
+    assert token not in rendered
+    assert '[REDACTED_JWT]' in rendered
+
+
 @pytest.mark.parametrize('provider', ['platega', 'mulenpay'])
 async def test_provider_retries_and_final_failure_use_safe_logs(monkeypatch, provider):
     import importlib

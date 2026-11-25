@@ -7,6 +7,7 @@ import re
 from html.parser import HTMLParser
 from typing import Any, Literal
 
+import structlog
 from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError
 from aiogram.types import InlineKeyboardMarkup
@@ -36,6 +37,8 @@ from app.services.system_notification_overrides import (
 
 from ..dependencies import get_cabinet_db, require_permission
 
+
+logger = structlog.get_logger(__name__)
 
 router = APIRouter(prefix='/admin/system-notifications', tags=['Admin System Notifications'])
 _VARIABLE_RE = re.compile(r'\{([a-zA-Z_][a-zA-Z0-9_]*)\}')
@@ -302,19 +305,27 @@ async def list_system_notifications(
     _admin: User = Depends(require_permission('email_templates:read')),
     db: AsyncSession = Depends(get_cabinet_db),
 ) -> dict[str, Any]:
-    items = get_system_notification_registry()
-    states = _override_rows_by_type(await get_all_notification_overrides(db))
-    result = [_registry_item(item, states.get(item['notification_type'])) for item in items]
-    return {
-        'items': result,
-        'available_languages': list(LANGUAGES),
-        'summary': {
-            'total': len(result),
-            'active': sum(1 for item in result if item['enabled']),
-            'disabled': sum(1 for item in result if not item['enabled']),
-            'modified': sum(1 for item in result if item['is_modified']),
-        },
-    }
+    try:
+        items = get_system_notification_registry()
+        states = _override_rows_by_type(await get_all_notification_overrides(db))
+        result = [_registry_item(item, states.get(item['notification_type'])) for item in items]
+        return {
+            'items': result,
+            'available_languages': list(LANGUAGES),
+            'summary': {
+                'total': len(result),
+                'active': sum(1 for item in result if item['enabled']),
+                'disabled': sum(1 for item in result if not item['enabled']),
+                'modified': sum(1 for item in result if item['is_modified']),
+            },
+        }
+    except Exception:
+        logger.error(
+            'Не удалось загрузить реестр системных уведомлений',
+            endpoint='GET /cabinet/admin/system-notifications',
+            exc_info=True,
+        )
+        raise
 
 
 @router.get('/{notification_type}', summary='Get a system notification descriptor and overrides')
