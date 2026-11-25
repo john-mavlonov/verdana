@@ -316,6 +316,62 @@ class MonitoringService:
             )
             return None
 
+    async def _send_message_with_notification_override(
+        self,
+        user: User,
+        notification_type: NotificationType,
+        context: dict[str, Any],
+        message: str,
+        reply_markup=None,
+    ):
+        from app.services.system_notification_overrides import (
+            apply_notification_override,
+            get_notification_override,
+        )
+
+        language = getattr(user, 'language', None) or settings.DEFAULT_LANGUAGE
+        override = await get_notification_override(notification_type.value, language)
+        resolved = apply_notification_override(
+            override=override,
+            context=context,
+            default_message=message,
+            default_markup=reply_markup,
+        )
+        media_type = resolved['media_type']
+        media_file_id = resolved['media_file_id']
+        if media_type not in {'photo', 'video'} or not media_file_id:
+            return await self._send_message_with_logo(
+                chat_id=user.telegram_id,
+                text=resolved['message'] or '',
+                reply_markup=resolved['markup'],
+                parse_mode='HTML',
+                user=user if hasattr(user, 'status') else None,
+            )
+
+        if not self.bot:
+            raise RuntimeError('Bot instance is not available')
+        if not user.telegram_id or getattr(user, 'status', None) in (
+            UserStatus.BLOCKED.value,
+            UserStatus.DELETED.value,
+        ):
+            return None
+        caption = resolved['message'] or None
+        if media_type == 'photo':
+            return await self.bot.send_photo(
+                chat_id=user.telegram_id,
+                photo=media_file_id,
+                caption=caption,
+                reply_markup=resolved['markup'],
+                parse_mode='HTML',
+            )
+        return await self.bot.send_video(
+            chat_id=user.telegram_id,
+            video=media_file_id,
+            caption=caption,
+            reply_markup=resolved['markup'],
+            parse_mode='HTML',
+        )
+
     @staticmethod
     def _is_unreachable_error(error: TelegramBadRequest) -> bool:
         message = str(error).lower()
@@ -1980,10 +2036,11 @@ class MonitoringService:
                 ]
             )
 
-            await self._send_message_with_logo(
-                chat_id=user.telegram_id,
-                text=message,
-                parse_mode='HTML',
+            await self._send_message_with_notification_override(
+                user=user,
+                notification_type=NotificationType.SUBSCRIPTION_EXPIRED,
+                context={'tariff_label': tariff_label, 'subscription_id': subscription.id},
+                message=message,
                 reply_markup=keyboard,
             )
             return True
@@ -2092,10 +2149,19 @@ class MonitoringService:
                 ]
             )
 
-            await self._send_message_with_logo(
-                chat_id=user.telegram_id,
-                text=message,
-                parse_mode='HTML',
+            await self._send_message_with_notification_override(
+                user=user,
+                notification_type=NotificationType.SUBSCRIPTION_EXPIRING,
+                context={
+                    'days': days,
+                    'days_text': days_text,
+                    'end_date': end_date,
+                    'autopay_status': autopay_status,
+                    'action_text': action_text,
+                    'tariff_label': tariff_label,
+                    'subscription_id': subscription.id,
+                },
+                message=message,
                 reply_markup=keyboard,
             )
             return True
@@ -2154,12 +2220,12 @@ class MonitoringService:
                 ]
             )
 
-            await self._send_message_with_logo(
-                chat_id=user.telegram_id,
-                text=message,
-                parse_mode='HTML',
-                reply_markup=keyboard,
+            await self._send_message_with_notification_override(
                 user=user,
+                notification_type=NotificationType.WINBACK_TRIAL_ENDING,
+                context={'tariff_label': tariff_label, 'hours': settings.get_trial_warning_hours()},
+                message=message,
+                reply_markup=keyboard,
             )
             return True
 
@@ -2324,10 +2390,16 @@ class MonitoringService:
                 ]
             )
 
-            await self._send_message_with_logo(
-                chat_id=user.telegram_id,
-                text=message,
-                parse_mode='HTML',
+            await self._send_message_with_notification_override(
+                user=user,
+                notification_type=NotificationType.WINBACK_EXPIRED_1D,
+                context={
+                    'end_date': format_local_datetime(subscription.end_date, '%d.%m.%Y %H:%M'),
+                    'price': settings.format_price(renewal_price_kopeks),
+                    'tariff_label': tariff_label,
+                    'subscription_id': subscription.id,
+                },
+                message=message,
                 reply_markup=keyboard,
             )
             return True
@@ -2435,10 +2507,18 @@ class MonitoringService:
                 ]
             )
 
-            await self._send_message_with_logo(
-                chat_id=user.telegram_id,
-                text=message,
-                parse_mode='HTML',
+            await self._send_message_with_notification_override(
+                user=user,
+                notification_type=NotificationType.WINBACK_DISCOUNT,
+                context={
+                    'percent': percent,
+                    'expires_at': format_local_datetime(expires_at, '%d.%m.%Y %H:%M'),
+                    'trigger_days': trigger_days or '',
+                    'tariff_label': tariff_label,
+                    'offer_id': offer_id,
+                    'subscription_id': subscription.id,
+                },
+                message=message,
                 reply_markup=keyboard,
             )
             return True
@@ -2475,10 +2555,16 @@ class MonitoringService:
             message = texts.AUTOPAY_SUCCESS.format(days=days, amount=settings.format_price(amount))
             if tariff_label:
                 message += texts.t('MONITOR_TARIFF_LINE', '').format(tariff_label=tariff_label)
-            await self._send_message_with_logo(
-                chat_id=user.telegram_id,
-                text=message,
-                parse_mode='HTML',
+            await self._send_message_with_notification_override(
+                user=user,
+                notification_type=NotificationType.AUTOPAY_SUCCESS,
+                context={
+                    'days': days,
+                    'amount': settings.format_price(amount),
+                    'tariff_label': tariff_label,
+                    'subscription_id': getattr(subscription, 'id', None),
+                },
+                message=message,
             )
         except (TelegramForbiddenError, TelegramBadRequest) as exc:
             if not await self._handle_unreachable_user(user, exc, 'уведомление об успешном автоплатеже'):
@@ -2516,15 +2602,15 @@ class MonitoringService:
             else:
                 template = texts.AUTOPAY_FAILED
             message = template.format(balance=settings.format_price(balance), required=settings.format_price(required))
+            tariff_label = ''
             if (
                 settings.is_multi_tariff_enabled()
                 and subscription
                 and hasattr(subscription, 'tariff')
                 and subscription.tariff
             ):
-                message += texts.t('MONITOR_TARIFF_LINE', '').format(
-                    tariff_label=f' «{html.escape(subscription.tariff.name)}»'
-                )
+                tariff_label = f' «{html.escape(subscription.tariff.name)}»'
+                message += texts.t('MONITOR_TARIFF_LINE', '').format(tariff_label=tariff_label)
 
             from aiogram.types import InlineKeyboardMarkup
 
@@ -2543,10 +2629,16 @@ class MonitoringService:
                 ]
             )
 
-            await self._send_message_with_logo(
-                chat_id=user.telegram_id,
-                text=message,
-                parse_mode='HTML',
+            await self._send_message_with_notification_override(
+                user=user,
+                notification_type=NotificationType.AUTOPAY_FAILED,
+                context={
+                    'balance': settings.format_price(balance),
+                    'required': settings.format_price(required),
+                    'tariff_label': tariff_label,
+                    'subscription_id': getattr(subscription, 'id', None),
+                },
+                message=message,
                 reply_markup=keyboard,
             )
 

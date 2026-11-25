@@ -4064,6 +4064,26 @@ class EmailTemplate(Base):
     updated_at = Column(AwareDateTime(), nullable=False, server_default=func.now())
 
 
+class SystemNotificationOverride(Base):
+    """Sparse Telegram overrides; missing fields continue using the event handler defaults."""
+
+    __tablename__ = 'system_notification_overrides'
+    __table_args__ = (
+        UniqueConstraint('notification_type', 'language', name='uq_system_notification_override_type_language'),
+        Index('ix_system_notification_overrides_type', 'notification_type'),
+    )
+
+    id = Column(Integer, primary_key=True)
+    notification_type = Column(String(100), nullable=False)
+    # '*' stores the global enable switch; language rows store content overrides.
+    language = Column(String(10), nullable=False)
+    overrides = Column(JSON, nullable=False, default=dict, server_default=text("'{}'"))
+    is_enabled_override = Column(Boolean, nullable=True)
+    updated_by = Column(Integer, ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = Column(AwareDateTime(), nullable=False, server_default=func.now())
+    updated_at = Column(AwareDateTime(), nullable=False, server_default=func.now(), onupdate=func.now())
+
+
 class MonitoringLog(Base):
     __tablename__ = 'monitoring_logs'
 

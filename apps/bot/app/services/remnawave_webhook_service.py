@@ -1138,7 +1138,11 @@ class RemnaWaveWebhookService:
             logger.warning('No NotificationType mapping for text_key', text_key=text_key)
             return
 
-        context = {'text_key': text_key, **(format_kwargs or {})}
+        context = {
+            'text_key': text_key,
+            'subscription_id': getattr(subscription, 'id', None),
+            **(format_kwargs or {}),
+        }
 
         try:
             await notification_delivery_service.send_notification(

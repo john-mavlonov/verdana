@@ -1634,6 +1634,7 @@
       "servers": "小队",
       "broadcasts": "群发",
       "emailTemplates": "邮件模板",
+      "systemNotifications": "系统通知",
       "paymentMethods": "支付方式",
       "banSystem": "封禁监控",
       "campaigns": "活动",

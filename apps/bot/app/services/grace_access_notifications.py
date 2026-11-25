@@ -178,6 +178,7 @@ async def _notify_user(bot: Any, event: GraceEvent, subscription: Subscription, 
     # подставляет их в свой текст.
     email_context = {
         'text_key': text_key,
+        'subscription_id': subscription.id,
         'allowed': grace_allowed_services(),
         'hours': details.hours,
         'traffic_gb': f'{details.quota_gb:g}',

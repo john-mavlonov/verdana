@@ -148,6 +148,7 @@ const AdminDpiChecker = lazyWithRetry(() => import('./pages/AdminDpiChecker'));
 const AdminRemnawave = lazyWithRetry(() => import('./pages/AdminRemnawave'));
 const AdminRemnawaveSquadDetail = lazyWithRetry(() => import('./pages/AdminRemnawaveSquadDetail'));
 const AdminEmailTemplates = lazyWithRetry(() => import('./pages/AdminEmailTemplates'));
+const AdminSystemNotifications = lazyWithRetry(() => import('./pages/AdminSystemNotifications'));
 const AdminTrafficUsage = lazyWithRetry(() => import('./pages/AdminTrafficUsage'));
 const AdminBulkActions = lazyWithRetry(() => import('./pages/AdminBulkActions'));
 const AdminSalesStats = lazyWithRetry(() => import('./pages/AdminSalesStats'));
@@ -1298,6 +1299,26 @@ function App() {
             <PermissionRoute permission="email_templates:read">
               <LazyPage>
                 <AdminEmailTemplates />
+              </LazyPage>
+            </PermissionRoute>
+          }
+        />
+        <Route
+          path="/admin/system-notifications"
+          element={
+            <PermissionRoute permission="email_templates:read">
+              <LazyPage>
+                <AdminSystemNotifications />
+              </LazyPage>
+            </PermissionRoute>
+          }
+        />
+        <Route
+          path="/admin/system-notifications/:type"
+          element={
+            <PermissionRoute permission="email_templates:read">
+              <LazyPage>
+                <AdminSystemNotifications />
               </LazyPage>
             </PermissionRoute>
           }

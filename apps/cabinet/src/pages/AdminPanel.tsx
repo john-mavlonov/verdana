@@ -351,6 +351,12 @@ const sections: AdminSection[] = [
         permission: 'email_templates:read',
       },
       {
+        name: 'admin.nav.systemNotifications',
+        icon: 'bell',
+        to: '/admin/system-notifications',
+        permission: 'email_templates:read',
+      },
+      {
         name: 'admin.nav.infoPages',
         icon: 'file-text',
         to: '/admin/info-pages',

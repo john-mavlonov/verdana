@@ -149,7 +149,9 @@ const PAGES: PageCase[] = [
   { name: 'AdminNews', load: () => import('./AdminNews') },
   { name: 'AdminInfoPages', load: () => import('./AdminInfoPages') },
   { name: 'AdminEmailTemplates', load: () => import('./AdminEmailTemplates') },
+  { name: 'AdminSystemNotifications', load: () => import('./AdminSystemNotifications') },
   { name: 'AdminUpdates', load: () => import('./AdminUpdates') },
+
   { name: 'AdminDashboard', load: () => import('./AdminDashboard') },
   { name: 'AdminBanSystem', load: () => import('./AdminBanSystem') },
   { name: 'AdminChannelSubscriptions', load: () => import('./AdminChannelSubscriptions') },

@@ -19,6 +19,7 @@ from app.services.notification_types import (
     MARKETING_NOTIFICATION_TYPES,
     NotificationType,
 )
+from app.services.system_notification_overrides import apply_notification_override, get_notification_override
 from app.utils.timezone import format_email_datetime
 
 
@@ -177,14 +178,62 @@ class NotificationDeliveryService:
             return False
 
         if user.telegram_id:
-            # User has Telegram - send via bot
+            # Sparse system overrides are applied only to Telegram delivery; email
+            # templates and their existing type switches keep their own path.
+            try:
+                override = await get_notification_override(notification_type.value, user.language or 'ru')
+                if override.get('is_enabled_override') is False:
+                    logger.debug(
+                        'Telegram уведомление отключено в системном редакторе',
+                        notification_type_value=notification_type.value,
+                    )
+                    return False
+                render_context = {
+                    'name': user.first_name or user.username or '',
+                    'username': user.username or '',
+                    'cabinet_url': getattr(settings, 'CABINET_URL', '') or '',
+                    'support_username': getattr(settings, 'SUPPORT_USERNAME', '') or '',
+                    **context,
+                }
+                resolved = apply_notification_override(
+                    override=override,
+                    context=render_context,
+                    default_message=telegram_message,
+                    default_markup=telegram_markup,
+                )
+                if resolved['media_type'] and resolved['message'] and len(resolved['message']) > 1024:
+                    logger.warning(
+                        'Подпись медиа override длиннее ограничения Telegram; отправляем штатное сообщение без медиа',
+                        notification_type_value=notification_type.value,
+                    )
+                    resolved = {
+                        'message': telegram_message,
+                        'markup': telegram_markup,
+                        'media_type': None,
+                        'media_file_id': None,
+                    }
+            except Exception as error:
+                logger.warning(
+                    'Не удалось применить override системного уведомления; используется штатный вариант',
+                    notification_type_value=notification_type.value,
+                    error=error,
+                )
+                resolved = {
+                    'message': telegram_message,
+                    'markup': telegram_markup,
+                    'media_type': None,
+                    'media_file_id': None,
+                }
+
             return await self._send_telegram_notification(
                 user=user,
                 notification_type=notification_type,
                 context=context,
                 bot=bot,
-                message=telegram_message,
-                markup=telegram_markup,
+                message=resolved['message'],
+                markup=resolved['markup'],
+                media_type=resolved['media_type'],
+                media_file_id=resolved['media_file_id'],
             )
         if user.email and user.email_verified:
             # Email-only user - send via email and WebSocket
@@ -233,13 +282,16 @@ class NotificationDeliveryService:
         bot: Bot | None,
         message: str | None,
         markup: Any | None,
+        media_type: str | None = None,
+        media_file_id: str | None = None,
     ) -> bool:
         """Send notification via Telegram bot."""
         if not bot:
             logger.warning('Bot instance not provided for Telegram notification to user', telegram_id=user.telegram_id)
             return False
 
-        if not message:
+        has_media = media_type in {'photo', 'video'} and bool(media_file_id)
+        if not message and not has_media:
             logger.warning(
                 'No Telegram message provided for notification to user',
                 notification_type_value=notification_type.value,
@@ -261,7 +313,7 @@ class NotificationDeliveryService:
         # отрабатывает классический путь со своими ретраями, учётом и метриками.
         from app.utils.rich_notify import try_send_rich_notification
 
-        if await try_send_rich_notification(
+        if not has_media and await try_send_rich_notification(
             bot, user.telegram_id, message, keyboard=markup, with_logo=settings.ENABLE_LOGO_MODE
         ):
             return True
@@ -275,15 +327,30 @@ class NotificationDeliveryService:
 
         for attempt in range(1, max_attempts + 1):
             try:
-                await asyncio.wait_for(
-                    bot.send_message(
+                if has_media and media_type == 'photo':
+                    send_result = bot.send_photo(
+                        chat_id=user.telegram_id,
+                        photo=media_file_id,
+                        caption=message or None,
+                        reply_markup=markup,
+                        parse_mode='HTML',
+                    )
+                elif has_media and media_type == 'video':
+                    send_result = bot.send_video(
+                        chat_id=user.telegram_id,
+                        video=media_file_id,
+                        caption=message or None,
+                        reply_markup=markup,
+                        parse_mode='HTML',
+                    )
+                else:
+                    send_result = bot.send_message(
                         chat_id=user.telegram_id,
                         text=message,
                         reply_markup=markup,
                         parse_mode='HTML',
-                    ),
-                    timeout=15.0,
-                )
+                    )
+                await asyncio.wait_for(send_result, timeout=15.0)
                 return True
 
             except TimeoutError:
