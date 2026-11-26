@@ -77,6 +77,40 @@ backup_database() {
   fi
 }
 
+prepare_writable_bind_mounts() {
+  local -a writable_dirs=(
+    "$ROOT_DIR/apps/bot/data"
+    "$ROOT_DIR/apps/bot/logs"
+    "$ROOT_DIR/apps/bot/locales"
+    "$ROOT_DIR/apps/bot/uploads"
+  )
+  local -a dirs_to_chown=()
+  local dir owner
+
+  for dir in "${writable_dirs[@]}"; do
+    [[ ! -L "$dir" ]] || fail "Каталог bind mount не должен быть символической ссылкой: $dir"
+    mkdir -p "$dir"
+    owner="$(stat -c '%u:%g' "$dir")" || fail "Не удалось определить владельца каталога: $dir"
+    [[ "$owner" == "1000:1000" ]] || dirs_to_chown+=("$dir")
+  done
+
+  if ((${#dirs_to_chown[@]})); then
+    if [[ "$(id -u)" == "0" ]]; then
+      chown 1000:1000 "${dirs_to_chown[@]}"
+    elif [[ "${DOCKER[0]}" == "sudo" ]]; then
+      sudo chown 1000:1000 "${dirs_to_chown[@]}"
+    elif chown 1000:1000 "${dirs_to_chown[@]}"; then
+      :
+    elif command -v sudo >/dev/null 2>&1 && sudo -v && sudo chown 1000:1000 "${dirs_to_chown[@]}"; then
+      :
+    else
+      fail "Не удалось подготовить bind mount каталоги для UID/GID 1000:1000. Проверьте права или запустите установщик с sudo."
+    fi
+  fi
+
+  printf 'Подготовлены bind mount каталоги для UID/GID 1000:1000 без изменения содержимого.\n'
+}
+
 if [[ "$ACTION" == "update" ]]; then
   CURRENT_BRANCH="$(git branch --show-current)"
   [[ -n "$CURRENT_BRANCH" ]] || fail "Git находится в detached HEAD. Переключитесь на ветку $BRANCH."
@@ -261,6 +295,7 @@ PY
 if [[ "$ACTION" != "update" ]]; then
   backup_database
 fi
+prepare_writable_bind_mounts
 "${DOCKER[@]}" compose config --quiet
 "${DOCKER[@]}" compose up -d --build --remove-orphans
 
