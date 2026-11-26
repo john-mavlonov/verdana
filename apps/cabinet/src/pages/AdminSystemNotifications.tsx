@@ -1069,7 +1069,6 @@ function SystemNotificationEditor({ notificationType }: { notificationType: stri
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <select
-              aria-label={t('admin.systemNotifications.mediaMode', 'Тип медиа')}
               value={mediaMode}
               onChange={(event) => {
                 setMediaMode(event.target.value as typeof mediaMode);
