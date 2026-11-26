@@ -15,7 +15,7 @@ Usage:
   ./install.sh --help          Show this help
 
 Run from the checked-out repository as a user with Docker Compose access.
-The script never removes Docker volumes and never overwrites an existing .env.
+The script never removes Docker volumes or replaces an existing .env. It preserves valid settings and backs up .env before disabling empty/template values for optional integer IDs.
 EOF
 }
 
@@ -83,9 +83,21 @@ if [[ "$ACTION" == "update" ]]; then
   [[ "$CURRENT_BRANCH" == "$BRANCH" ]] || fail "Сейчас выбрана ветка '$CURRENT_BRANCH', а обновление запрошено для '$BRANCH'. Переключите сервер на нужную ветку вручную."
   git diff --quiet && git diff --cached --quiet || fail "Есть отслеживаемые локальные изменения. Сохраните их отдельно перед обновлением."
 
-  backup_database
-  git fetch origin "$BRANCH"
-  git pull --ff-only origin "$BRANCH"
+  if [[ "${VERDANA_INSTALL_REEXEC_AFTER_PULL:-0}" == "1" ]]; then
+    unset VERDANA_INSTALL_REEXEC_AFTER_PULL
+  else
+    backup_database
+    INSTALLER_HASH_BEFORE="$(git hash-object "$ROOT_DIR/install.sh")"
+    git fetch origin "$BRANCH"
+    git pull --ff-only origin "$BRANCH"
+    INSTALLER_HASH_AFTER="$(git hash-object "$ROOT_DIR/install.sh")"
+
+    if [[ "$INSTALLER_HASH_BEFORE" != "$INSTALLER_HASH_AFTER" ]]; then
+      printf 'Установщик обновился; запускаю его актуальную версию.\n'
+      export VERDANA_INSTALL_REEXEC_AFTER_PULL=1
+      exec "$ROOT_DIR/install.sh" "$ACTION" "$BRANCH"
+    fi
+  fi
 fi
 
 if [[ ! -f "$ROOT_DIR/.env" ]]; then
@@ -167,8 +179,84 @@ env_file.chmod(0o600)
 print(".env создан с правами доступа только для владельца файла.")
 PY
 else
-  printf 'Найден существующий .env — оставляю его без изменений.\n'
+  printf 'Найден существующий .env — сохраняю его настройки.\n'
 fi
+
+python3 - "$ROOT_DIR/.env" <<'PY'
+from datetime import datetime, timezone
+from pathlib import Path
+import os
+import re
+import shutil
+import sys
+
+env_file = Path(sys.argv[1])
+optional_integer_keys = {
+    "ADMIN_REPORTS_TOPIC_ID",
+    "MULENPAY_SHOP_ID",
+    "ANORE_SHOP_ID",
+    "FREEKASSA_SHOP_ID",
+    "FREEKASSA_PAYMENT_SYSTEM_ID",
+    "KASSA_AI_SHOP_ID",
+    "SEVERPAY_MID",
+    "APPLE_IAP_APP_APPLE_ID",
+    "LOG_ROTATION_TOPIC_ID",
+}
+assignment_pattern = re.compile(
+    r"^(?P<prefix>[ \t]*(?:export[ \t]+)?)(?P<key>[A-Za-z_][A-Za-z0-9_]*)[ \t]*=(?P<value>.*?)(?P<ending>\r?\n)?$"
+)
+with env_file.open("r", encoding="utf-8", newline="") as source:
+    original_lines = source.readlines()
+
+normalized_lines = []
+disabled_keys = []
+for line in original_lines:
+    match = assignment_pattern.match(line)
+    if not match or match.group("key") not in optional_integer_keys:
+        normalized_lines.append(line)
+        continue
+
+    raw_value = match.group("value").strip()
+    if raw_value.startswith("#"):
+        value = ""
+    else:
+        value = re.split(r"\s+#", raw_value, maxsplit=1)[0].strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}:
+        value = value[1:-1].strip()
+
+    if re.fullmatch(r"[+-]?\d+", value):
+        normalized_lines.append(line)
+        continue
+
+    if not value or (value.startswith("<") and value.endswith(">")):
+        normalized_lines.append(f"# install.sh disabled empty/template optional integer: {line}")
+        disabled_keys.append(match.group("key"))
+        continue
+
+    print(
+        f"Ошибка: {match.group('key')} должен быть целым числом. "
+        "Исправьте его в .env или закомментируйте эту строку.",
+        file=sys.stderr,
+    )
+    raise SystemExit(2)
+
+if disabled_keys:
+    timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
+    backup_file = env_file.with_name(f".env.backup-{timestamp}-{os.getpid()}")
+    try:
+        shutil.copy2(env_file, backup_file)
+        backup_file.chmod(0o600)
+        with env_file.open("w", encoding="utf-8", newline="") as destination:
+            destination.writelines(normalized_lines)
+    except OSError as error:
+        print(f"Ошибка обработки .env; исходный файл сохранён в резервной копии, если она была создана: {error}", file=sys.stderr)
+        raise SystemExit(2)
+
+    print(f"Отключены пустые/шаблонные ID: {', '.join(sorted(set(disabled_keys)))}")
+    print(f"Исходный .env сохранён: {backup_file}")
+else:
+    print("Проверка .env пройдена; существующие настройки сохранены.")
+PY
 
 if [[ "$ACTION" != "update" ]]; then
   backup_database
