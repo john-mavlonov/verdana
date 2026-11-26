@@ -2589,6 +2589,7 @@
       "fontDefault": "پیش‌فرض",
       "brandColorSyntax": "بخش‌های رنگی: {#B8F2E6}Re{#FFA69E}mna{cyan}wave. از HEX و نام‌های استاندارد رنگ CSS پشتیبانی می‌شود.",
       "brandPreview": "پیش‌نمایش",
+      "brandingSaveError": "ذخیره نام و قلم انجام نشد. اتصال را بررسی و دوباره تلاش کنید.",
       "videoBackground": "پس‌زمینه ویدیویی",
       "videoBackgroundDesc": "ویدیو زیر پس‌زمینه متحرک است و لایه رنگ روی خود ویدیو قرار می‌گیرد.",
       "videoBackgroundUpload": "بارگذاری ویدیو",

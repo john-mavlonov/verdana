@@ -2615,6 +2615,7 @@
       "fontDefault": "默认",
       "brandColorSyntax": "彩色片段：{#B8F2E6}Re{#FFA69E}mna{cyan}wave。支持 HEX 和标准 CSS 颜色名称。",
       "brandPreview": "预览",
+      "brandingSaveError": "名称和字体保存失败，请检查网络连接后重试。",
       "videoBackground": "视频背景",
       "videoBackgroundDesc": "视频位于动态背景下方；颜色叠加层只覆盖视频。",
       "videoBackgroundUpload": "上传视频",

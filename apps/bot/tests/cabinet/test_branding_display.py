@@ -1,5 +1,6 @@
 import asyncio
 import json
+import re
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -54,6 +55,48 @@ def test_video_background_update_validates_overlay_options() -> None:
 def test_popular_brand_font_families_are_allowlisted() -> None:
     assert 'Space Grotesk' in branding_routes.BRAND_FONT_FAMILIES
     assert len(branding_routes.BRAND_FONT_FAMILIES) >= 100
+
+
+def test_every_frontend_display_font_is_accepted_by_the_api() -> None:
+    repository_root = Path(__file__).resolve().parents[4]
+    frontend_source = (repository_root / 'apps/cabinet/src/utils/brandName.ts').read_text(
+        encoding='utf-8'
+    )
+    match = re.search(
+        r'export const GOOGLE_BRAND_FONT_FAMILIES = \[(.*?)\] as const',
+        frontend_source,
+        re.DOTALL,
+    )
+    assert match is not None, 'Could not find the frontend display font list'
+    frontend_fonts = set(re.findall(r"^\s*'([^']+)'\s*,?$", match.group(1), re.MULTILINE))
+    missing_fonts = frontend_fonts - branding_routes.BRAND_FONT_FAMILIES
+    assert not missing_fonts, f'API rejects frontend display fonts: {sorted(missing_fonts)}'
+
+
+async def test_branding_name_and_new_font_are_saved_together(monkeypatch) -> None:
+    values: dict[str, str] = {}
+
+    async def get_setting(_db, key):
+        return values.get(key)
+
+    async def set_setting(_db, key, value):
+        values[key] = value
+
+    monkeypatch.setattr(branding_routes, 'get_setting_value', get_setting)
+    monkeypatch.setattr(branding_routes, 'set_setting_value', set_setting)
+    monkeypatch.setattr(branding_routes, 'has_custom_logo', lambda: False)
+
+    name = '{#B8F2E6}Re{#FFA69E}mna{cyan}wave'
+    result = await branding_routes.update_branding_name(
+        payload=BrandingNameUpdate(name=name, font_family='Abril Fatface'),
+        admin=SimpleNamespace(telegram_id=1),
+        db=AsyncMock(),
+    )
+
+    assert values[branding_routes.BRANDING_NAME_KEY] == name
+    assert values[branding_routes.BRANDING_FONT_KEY] == 'Abril Fatface'
+    assert result.name == name
+    assert result.font_family == 'Abril Fatface'
 
 
 async def test_branding_response_reads_shared_font_and_logo_settings(monkeypatch) -> None:

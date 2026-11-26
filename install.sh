@@ -111,6 +111,53 @@ prepare_writable_bind_mounts() {
   printf 'Подготовлены bind mount каталоги для UID/GID 1000:1000 без изменения содержимого.\n'
 }
 
+wait_for_services() {
+  local -a services=(postgres redis bot cabinet)
+  local deadline=$((SECONDS + 300))
+  local service container_id state all_healthy
+
+  printf 'Ожидаю готовности PostgreSQL, Redis, API бота и кабинета (до 300 секунд)...\n'
+  while ((SECONDS < deadline)); do
+    all_healthy=1
+    for service in "${services[@]}"; do
+      container_id="$("${DOCKER[@]}" compose ps --all --quiet "$service")"
+      if [[ -z "$container_id" ]]; then
+        all_healthy=0
+        continue
+      fi
+
+      state="$("${DOCKER[@]}" inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$container_id" 2>/dev/null || true)"
+      case "$state" in
+        healthy)
+          ;;
+        unhealthy|exited|dead)
+          printf 'Сервис %s не прошёл проверку готовности (состояние: %s).\n' "$service" "$state" >&2
+          "${DOCKER[@]}" compose ps >&2 || true
+          "${DOCKER[@]}" compose logs --no-color --tail=80 "$service" >&2 || true
+          fail "Развёртывание остановлено: исправьте ошибку сервиса и повторите запуск."
+          ;;
+        *)
+          all_healthy=0
+          ;;
+      esac
+    done
+
+    if ((all_healthy)); then
+      "${DOCKER[@]}" compose ps
+      printf 'Все сервисы прошли health-check.\n'
+      return 0
+    fi
+    sleep 5
+  done
+
+  printf 'Не дождался готовности сервисов за 300 секунд.\n' >&2
+  "${DOCKER[@]}" compose ps >&2 || true
+  for service in "${services[@]}"; do
+    "${DOCKER[@]}" compose logs --no-color --tail=80 "$service" >&2 || true
+  done
+  fail "Развёртывание не подтверждено; контейнеры оставлены запущенными для диагностики."
+}
+
 if [[ "$ACTION" == "update" ]]; then
   CURRENT_BRANCH="$(git branch --show-current)"
   [[ -n "$CURRENT_BRANCH" ]] || fail "Git находится в detached HEAD. Переключитесь на ветку $BRANCH."
@@ -298,6 +345,7 @@ fi
 prepare_writable_bind_mounts
 "${DOCKER[@]}" compose config --quiet
 "${DOCKER[@]}" compose up -d --build --remove-orphans
+wait_for_services
 
 printf '\nУстановка/обновление завершено.\n'
 printf 'Кабинет слушает локально на 127.0.0.1:3020; настройте HTTPS reverse proxy на этот адрес.\n'

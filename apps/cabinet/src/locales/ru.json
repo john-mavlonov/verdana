@@ -3569,6 +3569,7 @@
       "fontDefault": "По умолчанию",
       "brandColorSyntax": "Цветовые части: {#B8F2E6}Re{#FFA69E}mna{cyan}wave. Поддерживаются HEX и имена CSS-цветов.",
       "brandPreview": "Предпросмотр",
+      "brandingSaveError": "Не удалось сохранить название и шрифт. Проверьте соединение и попробуйте снова.",
       "videoBackground": "Видео фон",
       "videoBackgroundDesc": "Видео находится под анимированным фоном; цветовой слой применяется поверх видео.",
       "videoBackgroundUpload": "Загрузить видео",

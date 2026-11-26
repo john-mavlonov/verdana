@@ -3547,6 +3547,7 @@
       "fontDefault": "Default",
       "brandColorSyntax": "Color segments: {#B8F2E6}Re{#FFA69E}mna{cyan}wave. HEX and standard CSS color names are supported.",
       "brandPreview": "Preview",
+      "brandingSaveError": "Could not save the name and font. Check your connection and try again.",
       "videoBackground": "Video background",
       "videoBackgroundDesc": "Video sits below the animated background; the color overlay is applied over the video.",
       "videoBackgroundUpload": "Upload video",

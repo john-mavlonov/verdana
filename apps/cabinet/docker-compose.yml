@@ -20,7 +20,7 @@ services:
     ports:
       # Маппинг: <хост-порт>:<контейнер-порт>
       # Внутри контейнера nginx слушает на порту 80
-      - '${CABINET_PORT:-3020}:80'
+      - '${CABINET_BIND:-127.0.0.1}:${CABINET_PORT:-3020}:80'
     healthcheck:
       # 127.0.0.1 вместо localhost: localhost может резолвиться в [::1], и на
       # образах, где nginx слушает только IPv4, healthcheck ложно падает

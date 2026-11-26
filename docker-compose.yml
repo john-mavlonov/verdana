@@ -112,7 +112,7 @@ services:
       bot:
         condition: service_healthy
     ports:
-      - "${CABINET_BIND:-0.0.0.0}:${CABINET_PORT:-3020}:80"
+      - "${CABINET_BIND:-127.0.0.1}:${CABINET_PORT:-3020}:80"
     networks:
       - app_network
 

@@ -165,6 +165,14 @@ export function BrandingTab({ accentColor = '#3b82f6' }: BrandingTabProps) {
     }
   };
 
+  const saveBrandingName = () => {
+    if (updateBrandingMutation.isPending) return;
+    updateBrandingMutation.mutate({
+      name: newName,
+      font_family: newFontFamily,
+    });
+  };
+
   return (
     <div className="space-y-6">
       {/* Logo & Name */}
@@ -250,17 +258,23 @@ export function BrandingTab({ accentColor = '#3b82f6' }: BrandingTabProps) {
                     type="text"
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
+                    onKeyDown={(event) => {
+                      if (
+                        event.key !== 'Enter' ||
+                        event.nativeEvent.isComposing ||
+                        event.keyCode === 229
+                      ) {
+                        return;
+                      }
+                      event.preventDefault();
+                      saveBrandingName();
+                    }}
                     aria-label={t('admin.settings.projectName')}
                     className="min-w-0 flex-1 rounded-xl border border-dark-600 bg-dark-700 px-4 py-2 text-dark-100 focus:border-accent-500 focus:outline-none"
                     maxLength={50}
                   />
                   <button
-                    onClick={() =>
-                      updateBrandingMutation.mutate({
-                        name: newName,
-                        font_family: newFontFamily,
-                      })
-                    }
+                    onClick={saveBrandingName}
                     disabled={updateBrandingMutation.isPending}
                     className="shrink-0 rounded-xl bg-accent-500 px-4 py-2 text-on-accent transition-colors hover:bg-accent-600 disabled:opacity-50"
                     aria-label={t('common.save', 'Сохранить')}
@@ -275,6 +289,11 @@ export function BrandingTab({ accentColor = '#3b82f6' }: BrandingTabProps) {
                     <CloseIcon />
                   </button>
                 </div>
+                {updateBrandingMutation.isError && (
+                  <p className="text-sm text-error-400" role="alert">
+                    {t('admin.settings.brandingSaveError')}
+                  </p>
+                )}
                 <div className="flex flex-col gap-2">
                   <label className="text-sm font-medium text-dark-300">
                     {t('admin.settings.brandFont', 'Шрифт проекта')}
