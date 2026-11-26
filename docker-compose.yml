@@ -1,0 +1,131 @@
+name: verdana
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-remnawave_bot}
+      POSTGRES_USER: ${POSTGRES_USER:-remnawave_user}
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the repository root .env}"
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+    entrypoint: ["/bin/sh", "/usr/local/bin/pg-upgrade-guard.sh"]
+    command: ["postgres"]
+    volumes:
+      - bot_postgres18_data:/var/lib/postgresql
+      - bot_postgres_data:/mnt/pg-legacy-data:ro
+      - ./apps/bot/docker/postgres/pg-upgrade-guard.sh:/usr/local/bin/pg-upgrade-guard.sh:ro
+    networks:
+      - app_network
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-remnawave_user} -d ${POSTGRES_DB:-remnawave_bot}",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    volumes:
+      - bot_redis_data:/data
+    networks:
+      - app_network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  bot:
+    build:
+      context: ./apps/bot
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    env_file:
+      - ./.env
+    environment:
+      BOT_TOKEN: "${BOT_TOKEN:?Set BOT_TOKEN in the repository root .env}"
+      REMNAWAVE_API_URL: "${REMNAWAVE_API_URL:?Set REMNAWAVE_API_URL in the repository root .env}"
+      REMNAWAVE_API_KEY: "${REMNAWAVE_API_KEY:?Set REMNAWAVE_API_KEY in the repository root .env}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the repository root .env}"
+      FORCE_COLOR: "1"
+      DOCKER_ENV: "true"
+      DATABASE_MODE: "auto"
+      WEB_API_ENABLED: "true"
+      WEB_API_HOST: "0.0.0.0"
+      WEB_API_PORT: "8080"
+      CABINET_ENABLED: "true"
+      POSTGRES_HOST: "postgres"
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: "${POSTGRES_DB:-remnawave_bot}"
+      POSTGRES_USER: "${POSTGRES_USER:-remnawave_user}"
+      REDIS_URL: "redis://redis:6379/0"
+      TZ: "Europe/Moscow"
+      LOCALES_PATH: "/app/locales"
+    volumes:
+      - ./apps/bot/logs:/app/logs:rw
+      - ./apps/bot/data:/app/data:rw
+      - ./apps/bot/locales:/app/locales:rw
+      - /etc/timezone:/etc/timezone:ro
+      - /etc/localtime:/etc/localtime:ro
+      - ./apps/bot/uploads:/app/uploads:rw
+      - ./apps/bot/vpn_logo.png:/app/vpn_logo.png:ro
+    ports:
+      - "${WEB_API_BIND:-127.0.0.1}:${WEB_API_PORT:-8080}:${WEB_API_PORT:-8080}"
+    networks:
+      - app_network
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import os, urllib.request; urllib.request.urlopen('http://localhost:' + os.environ.get('WEB_API_PORT', '8080') + '/health')",
+        ]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  cabinet:
+    build:
+      context: ./apps/cabinet
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:-/api}
+        VITE_TELEGRAM_BOT_USERNAME: ${VITE_TELEGRAM_BOT_USERNAME:-}
+        VITE_APP_NAME: ${VITE_APP_NAME:-VPN Cabinet}
+        VITE_APP_LOGO: ${VITE_APP_LOGO:-V}
+    restart: unless-stopped
+    depends_on:
+      bot:
+        condition: service_healthy
+    ports:
+      - "${CABINET_BIND:-0.0.0.0}:${CABINET_PORT:-3020}:80"
+    networks:
+      - app_network
+
+volumes:
+  bot_postgres18_data:
+    driver: local
+  bot_postgres_data:
+    driver: local
+  bot_redis_data:
+    driver: local
+
+networks:
+  app_network:
+    driver: bridge
+    driver_opts:
+      com.docker.network.driver.mtu: "1350"
