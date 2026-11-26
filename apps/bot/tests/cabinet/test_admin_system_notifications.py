@@ -7,10 +7,14 @@ from fastapi import HTTPException
 from app.cabinet.routes.admin_system_notifications import (
     NotificationButton,
     NotificationOverrideUpdate,
+    PreviewRequest,
+    TestRequest,
     _validate_html_message,
     _validate_media_reference,
     _validated_patch,
     list_system_notifications,
+    preview_system_notification,
+    send_test_system_notification,
 )
 from app.services.notification_types import NotificationType
 from app.services.system_notification_catalog import (
@@ -193,3 +197,80 @@ def test_button_variables_must_be_available_for_the_notification():
             ),
             {},
         )
+
+
+@pytest.mark.asyncio
+async def test_preview_returns_real_localized_message_and_keyboard():
+    with patch(
+        'app.cabinet.routes.admin_system_notifications.get_all_notification_overrides',
+        new_callable=AsyncMock,
+        return_value=[],
+    ):
+        result = await preview_system_notification(
+            'webhook_sub_expiring',
+            PreviewRequest(language='en'),
+            _admin=None,
+            db=object(),
+        )
+
+    assert result['inherited'] is True
+    assert '3 days' in result['text']
+    assert result['buttons']
+    assert result['buttons'][-1][0]['action_value'] == 'webhook:close'
+
+
+class _FakeBot:
+    def __init__(self):
+        self.send_message = AsyncMock()
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *_args):
+        return None
+
+
+@pytest.mark.asyncio
+async def test_test_delivery_targets_only_admin_and_suppresses_callback_buttons():
+    bot = _FakeBot()
+    admin = type('Admin', (), {'id': 1, 'telegram_id': 4242})()
+    data = TestRequest(
+        language='en',
+        text='Hello {name}',
+        buttons=[
+            [NotificationButton(text='Open', action_type='url', action_value='https://example.com')],
+            [NotificationButton(text='Delete', action_type='callback', action_value='ban_notify:delete')],
+        ],
+    )
+    with (
+        patch(
+            'app.cabinet.routes.admin_system_notifications.get_all_notification_overrides',
+            new_callable=AsyncMock,
+            return_value=[],
+        ),
+        patch(
+            'app.cabinet.routes.admin_system_notifications.get_notification_default_templates',
+            return_value=[],
+        ),
+        patch(
+            'app.cabinet.routes.admin_system_notifications.get_notification_default_buttons',
+            return_value=[],
+        ),
+        patch('app.cabinet.routes.admin_system_notifications._sample_context', return_value={'name': 'Admin'}),
+        patch('app.cabinet.routes.admin_system_notifications.create_bot', return_value=bot),
+    ):
+        result = await send_test_system_notification(
+            'balance_topup',
+            data,
+            admin=admin,
+            db=object(),
+        )
+
+    bot.send_message.assert_awaited_once()
+    sent = bot.send_message.await_args.kwargs
+    assert sent['chat_id'] == admin.telegram_id
+    assert sent['text'] == 'Hello Admin'
+    assert len(sent['reply_markup'].inline_keyboard) == 1
+    assert len(sent['reply_markup'].inline_keyboard[0]) == 1
+    assert sent['reply_markup'].inline_keyboard[0][0].url == 'https://example.com'
+    assert result == {'status': 'sent', 'sent_to': '4242', 'callbacks_suppressed': True}
