@@ -97,6 +97,12 @@ import re
 import secrets
 import sys
 
+try:
+    sys.stdin = open("/dev/tty", encoding="utf-8")
+except OSError:
+    print("Установщик требует интерактивный терминал (/dev/tty).", file=sys.stderr)
+    raise SystemExit(2)
+
 root = Path.cwd()
 template = root / ".env.example"
 env_file = root / ".env"
