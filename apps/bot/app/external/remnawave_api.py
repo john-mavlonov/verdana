@@ -404,6 +404,29 @@ RATE_LIMIT_MAX_DELAY = 30.0
 PACE_WINDOW_SECONDS = 60.0
 
 
+def safe_remnawave_api_origin(value: str | None) -> str | None:
+    """Return a credential-free HTTP(S) origin for display and diagnostics."""
+    if not value:
+        return None
+    try:
+        parsed = urlparse(value.strip())
+        port = parsed.port
+    except ValueError:
+        return None
+    if (
+        parsed.scheme.lower() not in {'http', 'https'}
+        or not parsed.hostname
+        or parsed.username
+        or parsed.password
+        or parsed.query
+        or parsed.fragment
+    ):
+        return None
+    hostname = f'[{parsed.hostname}]' if ':' in parsed.hostname else parsed.hostname
+    port_suffix = f':{port}' if port is not None else ''
+    return f'{parsed.scheme.lower()}://{hostname}{port_suffix}'
+
+
 def _retry_after_seconds(headers: Any) -> float | None:
     """``Retry-After`` в секундах; HTTP-дату не разбираем — тогда своя шкала."""
     raw = headers.get('Retry-After') if headers else None
@@ -538,9 +561,14 @@ class RemnaWaveAPI:
         return headers
 
     async def __aenter__(self):
-        conn_type = self._detect_connection_type()
+        api_origin = safe_remnawave_api_origin(self.base_url)
+        if api_origin is None:
+            raise RemnaWaveAPIError(
+                'Invalid REMNAWAVE_API_URL: expected an absolute HTTP(S) URL without credentials, query, or fragment'
+            )
 
-        logger.debug('Подключение к Remnawave: (тип: )', base_url=self.base_url, conn_type=conn_type)
+        conn_type = self._detect_connection_type()
+        logger.debug('Подключение к Remnawave', api_origin=api_origin, conn_type=conn_type)
 
         headers = self._prepare_auth_headers()
 
@@ -626,17 +654,19 @@ class RemnaWaveAPI:
                 async with self.session.request(method, **kwargs) as response:
                     response_text = await response.text()
 
+                    invalid_json = False
                     try:
                         decoded_response = json.loads(response_text) if response_text else {}
                     except json.JSONDecodeError:
                         decoded_response = None
+                        invalid_json = True
 
                     if isinstance(decoded_response, dict):
                         response_data = decoded_response
                     else:
                         response_data = {
                             'raw_response': response_text[:500],
-                            'response_type': type(decoded_response).__name__,
+                            'response_type': 'invalid_json' if invalid_json else type(decoded_response).__name__,
                         }
 
                     if response.status == 429:
@@ -709,8 +739,10 @@ class RemnaWaveAPI:
                         )
                         logger.error(
                             error_message,
-                            response_type=response_data.get('response_type'),
+                            response_type=response_data.get('response_type', type(decoded_response).__name__),
                             response_keys=tuple(response_data),
+                            content_type=response.headers.get('Content-Type'),
+                            body_bytes=len(response_text.encode('utf-8')),
                         )
                         raise RemnaWaveAPIError(error_message, response.status, response_data)
 
@@ -724,7 +756,7 @@ class RemnaWaveAPI:
                         'Request failed on retry / after s',
                         method=method,
                         endpoint=endpoint,
-                        e=e,
+                        error_type=type(e).__name__,
                         attempt=attempt,
                         max_retries=max_retries,
                         delay=delay,
@@ -738,9 +770,9 @@ class RemnaWaveAPI:
                     'RemnaWave request failed after retries (panel slow/unreachable)',
                     method=method,
                     endpoint=endpoint,
-                    error=str(e)[:200],
+                    error_type=type(e).__name__,
                 )
-                raise RemnaWaveTransientError(f'Request failed: {e!s}')
+                raise RemnaWaveTransientError(f'Request failed: {type(e).__name__}') from None
             except TimeoutError as e:
                 # Total-request timeout — the panel was slow to respond. Transient:
                 # log WARNING and wrap in a typed transient error so the admin-error
@@ -749,9 +781,9 @@ class RemnaWaveAPI:
                     'RemnaWave request timed out (panel slow)',
                     method=method,
                     endpoint=endpoint,
-                    error=str(e)[:200],
+                    error_type=type(e).__name__,
                 )
-                raise RemnaWaveTransientError(f'Request timed out: {method} {endpoint}') from e
+                raise RemnaWaveTransientError(f'Request timed out: {method} {endpoint}') from None
 
     async def create_user(
         self,

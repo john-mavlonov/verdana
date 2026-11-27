@@ -33,6 +33,7 @@ from app.external.remnawave_api import (
     RemnaWaveAPIError,
     RemnaWaveInvalidUserIdError,
     coerce_panel_user_id,
+    safe_remnawave_api_origin,
 )
 from app.services.panel_sync import (
     BULK_SNAPSHOT,
@@ -229,6 +230,7 @@ class RemnaWaveService:
         api_key = (auth_params.get('api_key') or '').strip()
 
         self._config_error: str | None = None
+        self._api_url_for_display = safe_remnawave_api_origin(base_url)
 
         self._panel_timezone = get_local_timezone()
         self._utc_timezone = ZoneInfo('UTC')
@@ -237,6 +239,8 @@ class RemnaWaveService:
             self._config_error = 'REMNAWAVE_API_URL не настроен'
         elif not api_key:
             self._config_error = 'REMNAWAVE_API_KEY не настроен'
+        elif self._api_url_for_display is None:
+            self._config_error = 'REMNAWAVE_API_URL должен быть абсолютным HTTP(S)-адресом без credentials и query-параметров'
 
         # Сохраняем параметры для создания новых экземпляров API клиента
         # (каждый вызов get_api_client создаёт свой экземпляр, чтобы
@@ -2686,7 +2690,7 @@ class RemnaWaveService:
             return {
                 'status': 'not_configured',
                 'message': self.configuration_error or 'RemnaWave API не настроен',
-                'api_url': settings.REMNAWAVE_API_URL,
+                'api_url': self._api_url_for_display,
             }
         try:
             async with self.get_api_client() as api:
@@ -2695,7 +2699,7 @@ class RemnaWaveService:
                 return {
                     'status': 'connected',
                     'message': 'Подключение успешно',
-                    'api_url': settings.REMNAWAVE_API_URL,
+                    'api_url': self._api_url_for_display,
                     'system_info': system_stats,
                 }
 
@@ -2704,16 +2708,20 @@ class RemnaWaveService:
                 'status': 'error',
                 'message': f'Ошибка API: {e.message}',
                 'status_code': e.status_code,
-                'api_url': settings.REMNAWAVE_API_URL,
+                'api_url': self._api_url_for_display,
             }
         except RemnaWaveConfigurationError as e:
             return {
                 'status': 'not_configured',
                 'message': str(e),
-                'api_url': settings.REMNAWAVE_API_URL,
+                'api_url': self._api_url_for_display,
             }
         except Exception as e:
-            return {'status': 'error', 'message': f'Ошибка подключения: {e!s}', 'api_url': settings.REMNAWAVE_API_URL}
+            return {
+                'status': 'error',
+                'message': f'Ошибка подключения ({type(e).__name__})',
+                'api_url': self._api_url_for_display,
+            }
 
     async def get_nodes_realtime_usage(self) -> list[dict[str, Any]]:
         try:
@@ -3479,7 +3487,7 @@ class RemnaWaveService:
             notification_service = AdminNotificationService(bot)
 
             details = {
-                'api_url': settings.REMNAWAVE_API_URL,
+                'api_url': self._api_url_for_display,
                 'last_check': datetime.now(UTC),
                 'manual_message': message,
             }
@@ -3596,7 +3604,7 @@ class RemnaWaveService:
                         'users_online': system_stats.get('onlineStats', {}).get('onlineNow', 0),
                         'total_users': system_stats.get('users', {}).get('totalUsers', 0),
                         'last_check': end_time,
-                        'api_url': settings.REMNAWAVE_API_URL,
+                        'api_url': self._api_url_for_display,
                         'attempts_used': attempt,
                     }
 
@@ -3640,7 +3648,7 @@ class RemnaWaveService:
             'total_nodes': 0,
             'nodes_health': 'unknown',
             'last_check': datetime.now(UTC),
-            'api_url': settings.REMNAWAVE_API_URL,
+            'api_url': self._api_url_for_display,
             'attempts_used': attempts,
         }
 
