@@ -8,6 +8,7 @@ import { useCurrency } from '../hooks/useCurrency';
 import { Card } from '@/components/data-display/Card';
 import { staggerContainer, staggerItem } from '@/components/motion/transitions';
 import PaymentMethodIcon from '@/components/PaymentMethodIcon';
+import PaymentMethodImage from '@/components/PaymentMethodImage';
 import { Skeleton, SkeletonGroup } from '@/components/ui/skeleton';
 import { WebBackButton } from '../components/WebBackButton';
 
@@ -75,7 +76,15 @@ export default function TopUpMethodSelect() {
                     onClick={() => method.is_available && handleMethodClick(method.id)}
                   >
                     <div className="flex items-center gap-3">
-                      <PaymentMethodIcon method={methodKey} className="h-8 w-8 flex-shrink-0" />
+                      {method.icon_url ? (
+                        <PaymentMethodImage
+                          src={method.icon_url}
+                          color={method.icon_color}
+                          className="h-8 w-8 flex-shrink-0"
+                        />
+                      ) : (
+                        <PaymentMethodIcon method={methodKey} className="h-8 w-8 flex-shrink-0" />
+                      )}
                       <div className="font-semibold text-dark-100">
                         {method.name || translatedName}
                       </div>

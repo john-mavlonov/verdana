@@ -13,6 +13,8 @@ import type { PaginatedResponse, Transaction } from '../types';
 import { WebBackButton } from '../components/WebBackButton';
 
 import { Card } from '@/components/data-display/Card';
+import PaymentMethodIcon from '@/components/PaymentMethodIcon';
+import PaymentMethodImage from '@/components/PaymentMethodImage';
 import { Button } from '@/components/primitives/Button';
 import { ChevronDownIcon, ChevronRightIcon, CreditCardIcon, WalletIcon } from '@/components/icons';
 import { staggerContainer, staggerItem } from '@/components/motion/transitions';
@@ -310,6 +312,17 @@ export default function Balance() {
                     className={!method.is_available ? 'cursor-not-allowed opacity-50' : ''}
                     onClick={() => method.is_available && navigate(`/balance/top-up/${method.id}`)}
                   >
+                    <div className="mb-3 flex size-10 items-center justify-center rounded-xl bg-dark-900/60">
+                      {method.icon_url ? (
+                        <PaymentMethodImage
+                          src={method.icon_url}
+                          color={method.icon_color}
+                          className="size-6"
+                        />
+                      ) : (
+                        <PaymentMethodIcon method={methodKey} className="size-6" />
+                      )}
+                    </div>
                     <div className="font-semibold text-dark-100">
                       {method.name || translatedName}
                     </div>

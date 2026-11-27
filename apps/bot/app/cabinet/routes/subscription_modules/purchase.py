@@ -686,6 +686,8 @@ async def get_purchase_options(
                     'method_id': method['id'],
                     'display_name': method['name'],
                     'description': method.get('description'),
+                    'icon_url': method.get('icon_url'),
+                    'icon_color': method.get('icon_color'),
                     'min_amount_kopeks': method.get('min_amount_kopeks'),
                     'max_amount_kopeks': method.get('max_amount_kopeks'),
                     'sub_options': [

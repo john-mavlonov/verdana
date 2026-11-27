@@ -11,6 +11,8 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from 'framer-motion';
 import { giftApi } from '../api/gift';
+import PaymentMethodIcon from '@/components/PaymentMethodIcon';
+import PaymentMethodImage from '@/components/PaymentMethodImage';
 import { WebBackButton } from '../components/WebBackButton';
 import {
   canUseTelegramScanner,
@@ -391,11 +393,17 @@ function PaymentMethodCard({
         onClick={onSelect}
         className="flex w-full items-center gap-4 p-4 text-start"
       >
-        {method.icon_url && (
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-dark-800/50">
-            <img src={method.icon_url} alt="" className="h-6 w-6 object-contain" />
-          </div>
-        )}
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-dark-800/50">
+          {method.icon_url ? (
+            <PaymentMethodImage
+              src={method.icon_url}
+              color={method.icon_color}
+              className="h-6 w-6"
+            />
+          ) : (
+            <PaymentMethodIcon method={method.method_id} className="h-6 w-6" />
+          )}
+        </div>
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-dark-100">{method.display_name}</p>
           {method.description && (

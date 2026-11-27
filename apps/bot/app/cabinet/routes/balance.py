@@ -211,6 +211,8 @@ async def get_payment_methods(
                 id=method_id,
                 name=method_data['name'],
                 description=method_data.get('description'),
+                icon_url=method_data.get('icon_url'),
+                icon_color=method_data.get('icon_color'),
                 min_amount_kopeks=method_data['min_amount_kopeks'],
                 max_amount_kopeks=method_data['max_amount_kopeks'],
                 is_available=True,

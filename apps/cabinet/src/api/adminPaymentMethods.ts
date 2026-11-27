@@ -26,6 +26,13 @@ export const adminPaymentMethodsApi = {
     await apiClient.put('/cabinet/admin/payment-methods/order', { method_ids: methodIds });
   },
 
+  uploadIcon: async (file: File): Promise<{ icon_url: string }> => {
+    const formData = new FormData();
+    formData.append('file', file);
+    const response = await apiClient.post('/cabinet/admin/payment-methods/icons/upload', formData);
+    return response.data;
+  },
+
   getPromoGroups: async (): Promise<PromoGroupSimple[]> => {
     const response = await apiClient.get<PromoGroupSimple[]>(
       '/cabinet/admin/payment-methods/promo-groups',

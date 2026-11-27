@@ -33,6 +33,7 @@ export interface GiftPaymentMethod {
   display_name: string;
   description: string | null;
   icon_url: string | null;
+  icon_color?: string | null;
   min_amount_kopeks: number | null;
   max_amount_kopeks: number | null;
   sub_options: GiftPaymentMethodSubOption[] | null;

@@ -24,6 +24,8 @@ import { getMonthlyPriceKopeks } from '../../../utils/pricing';
 import { pickBestValue } from '../../../utils/bestValue';
 import InsufficientBalancePrompt from '../../InsufficientBalancePrompt';
 import type { Tariff, TariffGatewayPaymentMethod, TariffPeriod } from '../../../types';
+import PaymentMethodIcon from '@/components/PaymentMethodIcon';
+import PaymentMethodImage from '@/components/PaymentMethodImage';
 import { BestValueBadge, bestValueFrame } from '../BestValueBadge';
 
 // ──────────────────────────────────────────────────────────────────
@@ -121,6 +123,17 @@ function TariffPaymentSelection({
               >
                 <span className={`flex size-5 shrink-0 items-center justify-center rounded-full border-2 ${isSelected ? 'border-accent-500' : 'border-dark-500'}`}>
                   {isSelected && <span className="size-2.5 rounded-full bg-accent-500" />}
+                </span>
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-dark-800/70">
+                  {method.icon_url ? (
+                    <PaymentMethodImage
+                      src={method.icon_url}
+                      color={method.icon_color}
+                      className="size-6"
+                    />
+                  ) : (
+                    <PaymentMethodIcon method={method.method_id} className="size-6" />
+                  )}
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-medium text-dark-100">{method.display_name}</span>

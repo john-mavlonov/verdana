@@ -13,6 +13,8 @@ import { useDestructiveConfirm } from '../platform/hooks/useNativeDialog';
 import { createNumberInputHandler, toNumber } from '../utils/inputHelpers';
 import { localeMap } from '../utils/withdrawalUtils';
 import { PermissionGate } from '@/components/auth/PermissionGate';
+import PaymentMethodIcon from '@/components/PaymentMethodIcon';
+import PaymentMethodImage from '@/components/PaymentMethodImage';
 import { BackIcon, CheckIcon, SaveIcon } from '@/components/icons';
 import { PageSkeleton, Skeleton, SkeletonGroup } from '@/components/ui/skeleton';
 
@@ -249,6 +251,10 @@ export default function AdminPaymentMethodEdit() {
   const [isEnabled, setIsEnabled] = useState(false);
   const [customName, setCustomName] = useState('');
   const [customDesc, setCustomDesc] = useState('');
+  const [iconUrl, setIconUrl] = useState<string | null>(null);
+  const [iconColor, setIconColor] = useState<string | null>(null);
+  const [iconUploadError, setIconUploadError] = useState<string | null>(null);
+  const iconInputRef = useRef<HTMLInputElement>(null);
   const [subOptions, setSubOptions] = useState<Record<string, boolean>>({});
   const [minAmount, setMinAmount] = useState<number | ''>('');
   const [maxAmount, setMaxAmount] = useState<number | ''>('');
@@ -267,6 +273,9 @@ export default function AdminPaymentMethodEdit() {
       setIsEnabled(config.is_enabled);
       setCustomName(config.display_name || '');
       setCustomDesc(config.description || '');
+      setIconUrl(config.icon_url || null);
+      setIconColor(config.icon_color || null);
+      setIconUploadError(null);
       setSubOptions(config.sub_options || {});
       setMinAmount(config.min_amount_kopeks ?? '');
       setMaxAmount(config.max_amount_kopeks ?? '');
@@ -280,6 +289,23 @@ export default function AdminPaymentMethodEdit() {
     }
   }, [config]);
 
+  const uploadIconMutation = useMutation({
+    mutationFn: (file: File) => adminPaymentMethodsApi.uploadIcon(file),
+    onSuccess: ({ icon_url }) => {
+      setIconUrl(icon_url);
+      setIconUploadError(null);
+    },
+    onError: (err) => {
+      setIconUploadError(
+        getLocalizedApiErrorMessage(
+          err,
+          extractErrorDetail(err) ?? t('admin.paymentMethods.iconUploadError'),
+          t,
+        ),
+      );
+    },
+  });
+
   // Update method mutation
   const updateMethodMutation = useMutation({
     mutationFn: (data: Record<string, unknown>) => adminPaymentMethodsApi.update(methodId!, data),
@@ -288,6 +314,24 @@ export default function AdminPaymentMethodEdit() {
       navigate('/admin/payment-methods');
     },
   });
+
+  const handleIconFileChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    if (!file) return;
+
+    if (!file.name.toLowerCase().endsWith('.svg')) {
+      setIconUploadError(t('admin.paymentMethods.iconInvalid'));
+      return;
+    }
+    if (file.size > 256 * 1024) {
+      setIconUploadError(t('admin.paymentMethods.iconTooLarge'));
+      return;
+    }
+
+    setIconUploadError(null);
+    uploadIconMutation.mutate(file);
+  };
 
   const handleSave = () => {
     if (!config) return;
@@ -313,6 +357,17 @@ export default function AdminPaymentMethodEdit() {
       data.description = customDesc.trim();
     } else {
       data.reset_description = true;
+    }
+
+    if (iconUrl) {
+      data.icon_url = iconUrl;
+    } else {
+      data.reset_icon = true;
+    }
+    if (iconColor) {
+      data.icon_color = iconColor;
+    } else {
+      data.reset_icon_color = true;
     }
 
     // Sub-options
@@ -517,6 +572,82 @@ export default function AdminPaymentMethodEdit() {
             className="input"
           />
           <p className="mt-1 text-xs text-dark-500">{t('admin.paymentMethods.descriptionHint')}</p>
+        </div>
+
+        <div className="border-t border-dark-800 pt-5">
+          <div className="mb-3">
+            <h3 className="text-sm font-medium text-dark-200">
+              {t('admin.paymentMethods.iconLabel')}
+            </h3>
+            <p className="mt-1 text-xs text-dark-500">
+              {t('admin.paymentMethods.iconUploadHint')}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex size-14 shrink-0 items-center justify-center rounded-xl border border-dark-700 bg-dark-900/60">
+              {iconUrl ? (
+                <PaymentMethodImage src={iconUrl} color={iconColor} className="size-8" />
+              ) : (
+                <PaymentMethodIcon method={config.method_id} className="size-8" />
+              )}
+            </div>
+            <input
+              ref={iconInputRef}
+              type="file"
+              accept=".svg,image/svg+xml"
+              onChange={handleIconFileChange}
+              className="hidden"
+              aria-label={t('admin.paymentMethods.iconLabel')}
+            />
+            <button
+              type="button"
+              onClick={() => iconInputRef.current?.click()}
+              disabled={uploadIconMutation.isPending}
+              className="btn-secondary"
+            >
+              {uploadIconMutation.isPending
+                ? t('common.loading')
+                : t(iconUrl ? 'admin.paymentMethods.iconReplace' : 'admin.paymentMethods.iconUpload')}
+            </button>
+            {iconUrl && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIconUrl(null);
+                  setIconColor(null);
+                  setIconUploadError(null);
+                }}
+                className="text-sm text-dark-400 underline-offset-2 hover:text-dark-200 hover:underline"
+              >
+                {t('admin.paymentMethods.iconRemove')}
+              </button>
+            )}
+          </div>
+          {iconUploadError && <p className="mt-2 text-sm text-error-400">{iconUploadError}</p>}
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <label className="text-sm text-dark-300" htmlFor="payment-method-icon-color">
+              {t('admin.paymentMethods.iconColor')}
+            </label>
+            <input
+              id="payment-method-icon-color"
+              type="color"
+              value={iconColor ?? '#ffffff'}
+              onChange={(event) => setIconColor(event.target.value)}
+              disabled={!iconUrl}
+              className="h-9 w-12 cursor-pointer rounded border border-dark-700 bg-dark-800 p-1 disabled:cursor-not-allowed disabled:opacity-50"
+            />
+            <button
+              type="button"
+              onClick={() => setIconColor(null)}
+              disabled={!iconColor || !iconUrl}
+              className="text-sm text-dark-400 underline-offset-2 hover:text-dark-200 hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {t('admin.paymentMethods.iconColorReset')}
+            </button>
+            <p className="basis-full text-xs text-dark-500">
+              {t('admin.paymentMethods.iconColorHint')}
+            </p>
+          </div>
         </div>
 
         {/* Sub-options */}

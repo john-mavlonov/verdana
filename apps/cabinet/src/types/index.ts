@@ -367,6 +367,8 @@ export interface TariffGatewayPaymentMethod {
   method_id: string;
   display_name: string;
   description?: string | null;
+  icon_url?: string | null;
+  icon_color?: string | null;
   min_amount_kopeks?: number | null;
   max_amount_kopeks?: number | null;
   sub_options: TariffGatewayMethodOption[];
@@ -476,6 +478,8 @@ export interface PaymentMethod {
   id: string;
   name: string;
   description: string | null;
+  icon_url?: string | null;
+  icon_color?: string | null;
   min_amount_kopeks: number;
   max_amount_kopeks: number;
   is_available: boolean;
@@ -915,6 +919,8 @@ export interface PaymentMethodConfig {
   display_name: string | null;
   default_display_name: string;
   description: string | null;
+  icon_url?: string | null;
+  icon_color?: string | null;
   sub_options: Record<string, boolean> | null;
   available_sub_options: PaymentMethodSubOptionInfo[] | null;
   quick_amounts: number[] | null;

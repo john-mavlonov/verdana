@@ -23,6 +23,8 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { adminPaymentMethodsApi } from '../api/adminPaymentMethods';
 import type { PaymentMethodConfig } from '../types';
+import PaymentMethodIcon from '@/components/PaymentMethodIcon';
+import PaymentMethodImage from '@/components/PaymentMethodImage';
 import { BackIcon, GripIcon, ChevronRightIcon, SaveIcon } from '@/components/icons';
 import { Skeleton, SkeletonGroup } from '@/components/ui/skeleton';
 
@@ -93,6 +95,14 @@ function SortablePaymentCard({ config, onClick }: SortableCardProps) {
       >
         <GripIcon />
       </button>
+
+      <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-dark-900/60">
+        {config.icon_url ? (
+          <PaymentMethodImage src={config.icon_url} color={config.icon_color} className="size-6" />
+        ) : (
+          <PaymentMethodIcon method={config.method_id} className="size-6" />
+        )}
+      </div>
 
       {/* Content */}
       <div className="min-w-0 flex-1 cursor-pointer" onClick={onClick}>

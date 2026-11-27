@@ -68,6 +68,12 @@ it.each([false, true])(
         </MemoryRouter>
       </QueryClientProvider>,
     );
+    const iconHeading = await screen.findByRole('heading', {
+      name: 'admin.paymentMethods.iconLabel',
+    });
+    expect(iconHeading).toBeTruthy();
+    expect(screen.getByLabelText('admin.paymentMethods.iconColor').hasAttribute('disabled')).toBe(true);
+
     const crypto = await screen.findByRole('button', { name: 'Криптовалюта' });
     await waitFor(() => expect(crypto.getAttribute('aria-pressed')).toBe('false'));
     if (!enabled) {

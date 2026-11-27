@@ -1,13 +1,16 @@
 """Admin routes for payment method configuration in cabinet."""
 
+import asyncio
 from datetime import datetime
 
 import structlog
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.database.models import User
+from app.services.payment_icon_service import MAX_PAYMENT_ICON_BYTES, save_payment_icon_svg
 from app.services.payment_method_config_service import (
     DEFAULT_QUICK_AMOUNTS,
     _get_method_defaults,
@@ -43,6 +46,8 @@ class PaymentMethodConfigResponse(BaseModel):
     display_name: str | None = None
     default_display_name: str
     description: str | None = None
+    icon_url: str | None = None
+    icon_color: str | None = None
     sub_options: dict | None = None
     available_sub_options: list[SubOptionInfo] | None = None
     quick_amounts: list[int] | None = None
@@ -67,6 +72,14 @@ class PaymentMethodConfigResponse(BaseModel):
 class PaymentMethodConfigUpdateRequest(BaseModel):
     is_enabled: bool | None = None
     display_name: str | None = Field(default=None, description='Null to reset to default')
+    icon_url: str | None = Field(
+        default=None,
+        max_length=500,
+        pattern=r'^/uploads/payment-icons/[a-f0-9]{32}\.svg$',
+    )
+    icon_color: str | None = Field(default=None, pattern=r'^#[0-9a-fA-F]{6}$')
+    reset_icon: bool = False
+    reset_icon_color: bool = False
     sub_options: dict[str, bool] | None = None
     min_amount_kopeks: int | None = Field(default=None, ge=0)
     max_amount_kopeks: int | None = Field(default=None, ge=0)
@@ -134,6 +147,8 @@ def _enrich_config(config, defaults: dict) -> PaymentMethodConfigResponse:
         is_enabled=config.is_enabled,
         display_name=config.display_name,
         description=config.description,
+        icon_url=config.icon_url,
+        icon_color=config.icon_color,
         default_display_name=method_def.get('default_display_name', config.method_id),
         sub_options=config.sub_options,
         available_sub_options=available_sub_options,
@@ -175,6 +190,39 @@ async def list_promo_groups(
     """List all promo groups for filter selector."""
     groups = await get_all_promo_groups(db)
     return [PromoGroupSimple(id=g.id, name=g.name) for g in groups]
+
+
+@router.post('/icons/upload', status_code=status.HTTP_201_CREATED)
+async def upload_payment_method_icon(
+    file: UploadFile = File(...),
+    admin: User = Depends(require_permission('payment_methods:edit')),
+) -> dict[str, str]:
+    """Upload a sanitized SVG icon for a payment method."""
+    try:
+        data = await file.read(MAX_PAYMENT_ICON_BYTES + 1)
+    finally:
+        await file.close()
+
+    if len(data) > MAX_PAYMENT_ICON_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail='SVG icon is too large (maximum 256 KB)',
+        )
+
+    try:
+        relative_path = await asyncio.to_thread(
+            save_payment_icon_svg,
+            data,
+            settings.get_media_upload_path(),
+        )
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(error),
+        ) from None
+
+    logger.info('Admin uploaded payment method icon', admin_id=admin.id, filename=relative_path)
+    return {'icon_url': f'/uploads/{relative_path}'}
 
 
 @router.get('/{method_id}', response_model=PaymentMethodConfigResponse)
@@ -229,6 +277,17 @@ async def update_payment_method(
         data['description'] = None
     elif request.description is not None:
         data['description'] = request.description.strip() or None
+
+    if request.reset_icon:
+        data['icon_url'] = None
+        data['icon_color'] = None
+    elif request.icon_url is not None:
+        data['icon_url'] = request.icon_url
+
+    if request.reset_icon_color:
+        data['icon_color'] = None
+    elif request.icon_color is not None:
+        data['icon_color'] = request.icon_color
 
     if request.sub_options is not None:
         data['sub_options'] = request.sub_options

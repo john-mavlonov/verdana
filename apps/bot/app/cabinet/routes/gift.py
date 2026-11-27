@@ -159,6 +159,9 @@ async def get_gift_config(
             GiftConfigPaymentMethod(
                 method_id=method_data['id'],
                 display_name=method_data['name'],
+                description=method_data.get('description'),
+                icon_url=method_data.get('icon_url'),
+                icon_color=method_data.get('icon_color'),
                 min_amount_kopeks=method_data.get('min_amount_kopeks'),
                 max_amount_kopeks=method_data.get('max_amount_kopeks'),
                 sub_options=sub_options,

@@ -39,6 +39,7 @@ class GiftConfigPaymentMethod(BaseModel):
     display_name: str
     description: str | None = None
     icon_url: str | None = None
+    icon_color: str | None = None
     min_amount_kopeks: int | None = None
     max_amount_kopeks: int | None = None
     sub_options: list[GiftConfigSubOption] | None = None
