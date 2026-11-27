@@ -45,6 +45,7 @@ export interface LandingPaymentMethod {
   display_name: string;
   description: string | null;
   icon_url: string | null;
+  icon_color?: string | null;
   sort_order: number;
   min_amount_kopeks: number | null;
   max_amount_kopeks: number | null;
@@ -58,6 +59,7 @@ export interface AdminLandingPaymentMethod {
   display_name: string;
   description: string | null;
   icon_url: string | null;
+  icon_color?: string | null;
   sort_order: number;
   min_amount_kopeks: number | null;
   max_amount_kopeks: number | null;
@@ -71,6 +73,7 @@ export type EditableMethodField =
   | 'display_name'
   | 'description'
   | 'icon_url'
+  | 'icon_color'
   | 'min_amount_kopeks'
   | 'max_amount_kopeks'
   | 'currency'
@@ -427,6 +430,13 @@ export const adminLandingsApi = {
 
   reorder: async (landingIds: number[]): Promise<void> => {
     await apiClient.put('/cabinet/admin/landings/order', { landing_ids: landingIds });
+  },
+
+  uploadPaymentIcon: async (file: File): Promise<{ icon_url: string }> => {
+    const formData = new FormData();
+    formData.append('file', file);
+    const response = await apiClient.post('/cabinet/admin/landings/payment-icons/upload', formData);
+    return response.data;
   },
 
   getStats: async (id: number): Promise<LandingStatsResponse> => {

@@ -38,6 +38,7 @@ dependencies = [
     'attrs==26.1.0',
     'pillow==13.0.0',
     'nh3==0.3.7',
+    "defusedxml>=0.7.1",
 ]
 
 [dependency-groups]

@@ -43,6 +43,7 @@ const DISABLED_REASON = 'Функция вывода реферального б
 
 const state = {
   withdrawalEnabled: true,
+  partnerSectionVisible: true,
   history: [] as Record<string, unknown>[],
 };
 
@@ -102,7 +103,7 @@ vi.mock('@/api/referral', () => ({
         inviter_bonus_kopeks: 0,
         inviter_bonus_rubles: 0,
         max_commission_payments: 0,
-        partner_section_visible: true,
+        partner_section_visible: state.partnerSectionVisible,
       }),
   },
 }));
@@ -141,6 +142,7 @@ if (!window.matchMedia) {
 afterEach(() => {
   cleanup();
   state.withdrawalEnabled = true;
+  state.partnerSectionVisible = true;
   state.history = [];
 });
 
@@ -157,6 +159,19 @@ async function renderReferral() {
     </QueryClientProvider>,
   );
 }
+
+describe('партнёрский раздел выключен', () => {
+  it('скрывает партнёрскую заявку и вывод, не скрывая обычную реферальную ссылку', async () => {
+    state.partnerSectionVisible = false;
+    await renderReferral();
+
+    expect(
+      await screen.findByText(resolveRu('referral.yourLink') ?? 'referral.yourLink'),
+    ).toBeTruthy();
+    expect(screen.queryByText(resolveRu('referral.partner.becomePartner') as string)).toBeNull();
+    expect(screen.queryByText(resolveRu('referral.withdrawal.title') as string)).toBeNull();
+  });
+});
 
 describe('вывод средств выключен', () => {
   it('не показывает ни карточку, ни серую кнопку, ни служебную причину', async () => {

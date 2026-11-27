@@ -95,6 +95,7 @@ class LandingPaymentMethod(BaseModel):
     display_name: str
     description: str | None = None
     icon_url: str | None = None
+    icon_color: str | None = None
     sort_order: int = 0
     min_amount_kopeks: int | None = None
     max_amount_kopeks: int | None = None
@@ -776,6 +777,7 @@ async def get_landing_config(
                 display_name=m.get('display_name', ''),
                 description=m.get('description'),
                 icon_url=m.get('icon_url'),
+                icon_color=m.get('icon_color'),
                 sort_order=m.get('sort_order', 0),
                 min_amount_kopeks=m.get('min_amount_kopeks'),
                 max_amount_kopeks=m.get('max_amount_kopeks'),

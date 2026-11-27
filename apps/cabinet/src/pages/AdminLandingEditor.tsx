@@ -347,6 +347,7 @@ export default function AdminLandingEditor() {
       ...rest,
       description: rest.description || null,
       icon_url: rest.icon_url || null,
+      icon_color: rest.icon_color || null,
       min_amount_kopeks: rest.min_amount_kopeks ?? null,
       max_amount_kopeks: rest.max_amount_kopeks ?? null,
       currency: rest.currency || null,
@@ -466,6 +467,7 @@ export default function AdminLandingEditor() {
             display_name: systemMethod.display_name ?? systemMethod.default_display_name,
             description: null,
             icon_url: null,
+            icon_color: null,
             sort_order: prev.length,
             min_amount_kopeks: systemMethod.min_amount_kopeks ?? null,
             max_amount_kopeks: systemMethod.max_amount_kopeks ?? null,
@@ -486,6 +488,14 @@ export default function AdminLandingEditor() {
       );
     },
     [],
+  );
+
+  const uploadPaymentIcon = useCallback(
+    async (methodId: string, file: File) => {
+      const result = await adminLandingsApi.uploadPaymentIcon(file);
+      updatePaymentMethod(methodId, 'icon_url', result.icon_url);
+    },
+    [updatePaymentMethod],
   );
 
   const updateSubOptions = useCallback((methodId: string, subOptions: Record<string, boolean>) => {
@@ -1069,6 +1079,7 @@ export default function AdminLandingEditor() {
                           method={method}
                           availableSubOptions={subOptionsMap[method.method_id] ?? null}
                           onUpdate={updatePaymentMethod}
+                          onUploadIcon={uploadPaymentIcon}
                           onSubOptionsChange={updateSubOptions}
                           onRemove={removePaymentMethod}
                         />

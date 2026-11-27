@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useRef, useState, type ChangeEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSortable } from '@dnd-kit/sortable';
 import { PiCaretDown } from 'react-icons/pi';
 import { CSS } from '@dnd-kit/utilities';
 import { cn } from '../../lib/utils';
 import { CheckIcon } from '@/components/icons';
+import PaymentMethodImage from '../PaymentMethodImage';
 import { GripIcon, TrashIcon } from '../icons/LandingIcons';
 import type { AdminLandingPaymentMethod, EditableMethodField } from '../../api/landings';
 import type { PaymentMethodSubOptionInfo } from '../../types';
@@ -19,6 +20,7 @@ interface SortableSelectedMethodProps {
   method: MethodWithId;
   availableSubOptions: PaymentMethodSubOptionInfo[] | null;
   onUpdate: (methodId: string, field: EditableMethodField, value: string | number | null) => void;
+  onUploadIcon: (methodId: string, file: File) => Promise<void>;
   onSubOptionsChange: (methodId: string, subOptions: Record<string, boolean>) => void;
   onRemove: (methodId: string) => void;
 }
@@ -27,11 +29,15 @@ export function SortableSelectedMethodCard({
   method,
   availableSubOptions,
   onUpdate,
+  onUploadIcon,
   onSubOptionsChange,
   onRemove,
 }: SortableSelectedMethodProps) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
+  const [iconUploadPending, setIconUploadPending] = useState(false);
+  const [iconUploadError, setIconUploadError] = useState(false);
+  const iconFileInputRef = useRef<HTMLInputElement>(null);
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: method._id,
   });
@@ -41,6 +47,26 @@ export function SortableSelectedMethodCard({
     transition,
     zIndex: isDragging ? 50 : undefined,
     position: isDragging ? 'relative' : undefined,
+  };
+
+  const handleIconUpload = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    setIconUploadError(false);
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith('.svg') || file.size > 256 * 1024) {
+      setIconUploadError(true);
+      return;
+    }
+
+    setIconUploadPending(true);
+    try {
+      await onUploadIcon(method.method_id, file);
+    } catch {
+      setIconUploadError(true);
+    } finally {
+      setIconUploadPending(false);
+    }
   };
 
   return (
@@ -112,6 +138,70 @@ export function SortableSelectedMethodCard({
               placeholder="https://..."
               className="w-full rounded-lg border border-dark-700 bg-dark-800 px-3 py-1.5 text-sm text-dark-100 outline-none focus:border-accent-500"
             />
+            <div className="mt-2 flex items-center gap-3">
+              {method.icon_url && (
+                <PaymentMethodImage
+                  src={method.icon_url}
+                  color={method.icon_color}
+                  className="h-7 w-7 shrink-0"
+                />
+              )}
+              <input
+                ref={iconFileInputRef}
+                type="file"
+                accept=".svg,image/svg+xml"
+                onChange={handleIconUpload}
+                className="sr-only"
+                aria-label={t('admin.landings.methodIconUpload', 'Upload SVG icon')}
+              />
+              <button
+                type="button"
+                onClick={() => iconFileInputRef.current?.click()}
+                disabled={iconUploadPending}
+                className="rounded-lg border border-dark-700 bg-dark-800 px-3 py-1.5 text-xs text-dark-200 transition-colors hover:border-dark-600 disabled:opacity-50"
+              >
+                {iconUploadPending
+                  ? t('admin.landings.methodIconUploading', 'Uploading…')
+                  : t('admin.landings.methodIconUpload', 'Upload SVG icon')}
+              </button>
+            </div>
+            <p className="mt-1 text-xs text-dark-600">
+              {t(
+                'admin.landings.methodIconUploadHint',
+                'SVG only, up to 256 KB. Active content is removed on upload.',
+              )}
+            </p>
+            {iconUploadError && (
+              <p role="alert" className="mt-1 text-xs text-error-400">
+                {t('admin.landings.methodIconUploadError', 'Could not upload this SVG icon.')}
+              </p>
+            )}
+          </div>
+          <div>
+            <label
+              htmlFor={`payment-icon-color-${method._id}`}
+              className="mb-1 block text-xs text-dark-500"
+            >
+              {t('admin.landings.methodIconColor', 'Icon color')}
+            </label>
+            <div className="flex items-center gap-3">
+              <input
+                id={`payment-icon-color-${method._id}`}
+                type="color"
+                value={method.icon_color ?? '#ffffff'}
+                onChange={(event) => onUpdate(method.method_id, 'icon_color', event.target.value)}
+                disabled={!method.icon_url}
+                className="h-9 w-12 cursor-pointer rounded border border-dark-700 bg-dark-800 p-1 disabled:cursor-not-allowed disabled:opacity-50"
+              />
+              <button
+                type="button"
+                onClick={() => onUpdate(method.method_id, 'icon_color', null)}
+                disabled={!method.icon_color}
+                className="text-xs text-dark-400 underline-offset-2 hover:text-dark-200 hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {t('admin.landings.methodIconColorReset', 'Reset color')}
+              </button>
+            </div>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>

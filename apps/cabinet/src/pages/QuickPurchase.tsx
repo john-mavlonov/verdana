@@ -2,6 +2,7 @@ import PaymentPhoneInput, {
   requiresPaymentPhone,
   isValidPaymentPhone,
 } from '@/components/PaymentPhoneInput';
+import PaymentMethodImage from '@/components/PaymentMethodImage';
 import { getLocalizedApiErrorMessage } from '../utils/api-error-display';
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
@@ -375,7 +376,11 @@ function PaymentMethodCard({
         {/* Icon */}
         {method.icon_url && (
           <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-dark-800/50">
-            <img src={method.icon_url} alt="" className="h-6 w-6 object-contain" />
+            <PaymentMethodImage
+              src={method.icon_url}
+              color={method.icon_color}
+              className="h-6 w-6"
+            />
           </div>
         )}
 

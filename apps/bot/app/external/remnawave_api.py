@@ -627,9 +627,17 @@ class RemnaWaveAPI:
                     response_text = await response.text()
 
                     try:
-                        response_data = json.loads(response_text) if response_text else {}
+                        decoded_response = json.loads(response_text) if response_text else {}
                     except json.JSONDecodeError:
-                        response_data = {'raw_response': response_text}
+                        decoded_response = None
+
+                    if isinstance(decoded_response, dict):
+                        response_data = decoded_response
+                    else:
+                        response_data = {
+                            'raw_response': response_text[:500],
+                            'response_type': type(decoded_response).__name__,
+                        }
 
                     if response.status == 429:
                         delay = _retry_after_seconds(response.headers) or min(
@@ -689,6 +697,21 @@ class RemnaWaveAPI:
                         )
                         log('API Error %s: %s', response.status, error_message)
                         log('Response: %s', response_text[:500])
+                        raise RemnaWaveAPIError(error_message, response.status, response_data)
+
+                    if not response_text and response.status in (202, 204, 205):
+                        return {}
+
+                    if 'response' not in response_data:
+                        error_message = (
+                            f'Remnawave returned HTTP {response.status} and is missing the response envelope '
+                            f'for {method} {endpoint}'
+                        )
+                        logger.error(
+                            error_message,
+                            response_type=response_data.get('response_type'),
+                            response_keys=tuple(response_data),
+                        )
                         raise RemnaWaveAPIError(error_message, response.status, response_data)
 
                     return response_data

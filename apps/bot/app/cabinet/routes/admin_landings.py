@@ -1,11 +1,12 @@
 """Admin routes for landing page management in cabinet."""
 
+import asyncio
 from collections import Counter
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlparse
 
 import structlog
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import and_, case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,6 +15,7 @@ from app.cabinet.utils.locale import (
     ensure_locale_dict,
     validate_locale_dict,
 )
+from app.config import settings
 from app.database.crud.landing import (
     create_landing,
     delete_landing,
@@ -26,6 +28,7 @@ from app.database.crud.landing import (
 )
 from app.database.local_date import local_date_expr
 from app.database.models import GuestPurchase, GuestPurchaseStatus, LandingPage, Tariff, User
+from app.services.payment_icon_service import MAX_PAYMENT_ICON_BYTES, save_payment_icon_svg
 from app.utils.timezone import local_date
 
 from ..dependencies import get_cabinet_db, require_permission
@@ -114,6 +117,7 @@ class LandingPaymentMethodInput(BaseModel):
     display_name: str = Field(max_length=200)
     description: str | None = Field(default=None, max_length=500)
     icon_url: str | None = Field(default=None, max_length=500)
+    icon_color: str | None = Field(default=None, pattern=r'^#[0-9a-fA-F]{6}$')
     sort_order: int = 0
     min_amount_kopeks: int | None = None
     max_amount_kopeks: int | None = None
@@ -705,6 +709,39 @@ async def update_landings_order(
     return {'success': True}
 
 
+@router.post('/payment-icons/upload', status_code=status.HTTP_201_CREATED)
+async def upload_payment_icon(
+    file: UploadFile = File(...),
+    admin: User = Depends(require_permission('landings:edit')),
+) -> dict[str, str]:
+    """Upload a sanitized SVG payment-method icon."""
+    try:
+        data = await file.read(MAX_PAYMENT_ICON_BYTES + 1)
+    finally:
+        await file.close()
+
+    if len(data) > MAX_PAYMENT_ICON_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail='SVG icon is too large (maximum 256 KB)',
+        )
+
+    try:
+        relative_path = await asyncio.to_thread(
+            save_payment_icon_svg,
+            data,
+            settings.get_media_upload_path(),
+        )
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(error),
+        ) from None
+
+    logger.info('Admin uploaded payment icon', admin_id=admin.id, filename=relative_path)
+    return {'icon_url': f'/uploads/{relative_path}'}
+
+
 @router.get('/{landing_id}', response_model=LandingDetailResponse)
 async def get_landing_detail(
     landing_id: int,
@@ -1139,6 +1176,7 @@ def _landing_to_detail(landing: LandingPage) -> LandingDetailResponse:
             display_name=m.get('display_name', ''),
             description=m.get('description'),
             icon_url=m.get('icon_url'),
+            icon_color=m.get('icon_color'),
             sort_order=m.get('sort_order', 0),
             min_amount_kopeks=m.get('min_amount_kopeks'),
             max_amount_kopeks=m.get('max_amount_kopeks'),

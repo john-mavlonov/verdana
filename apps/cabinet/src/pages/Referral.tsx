@@ -453,10 +453,10 @@ export default function Referral() {
 
   const isPartner = partnerStatus?.partner_status === 'approved';
 
-  // Withdrawal is available to any referrer: the backend endpoints
-  // (/cabinet/referral/withdrawal/*) do not require partner_status, so the
-  // section is gated only by the admin visibility flag.
-  const withdrawalVisible = terms?.partner_section_visible !== false;
+  // This admin flag controls every partner-only cabinet section as well as
+  // partner withdrawal UI; ordinary referral links and earnings remain visible.
+  const partnerSectionVisible = terms?.partner_section_visible !== false;
+  const withdrawalVisible = partnerSectionVisible;
 
   const {
     data: withdrawalBalance,
@@ -904,7 +904,7 @@ export default function Referral() {
       {/* ==================== Partner Application Section ==================== */}
 
       {/* Status: none — Become a Partner CTA */}
-      {terms?.partner_section_visible !== false && showApplySection && (
+      {partnerSectionVisible && showApplySection && (
         <div className="bento-card">
           <div className="flex items-start gap-4">
             <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-accent-500/10 text-accent-400">
@@ -935,7 +935,7 @@ export default function Referral() {
       )}
 
       {/* Status: pending — Application Under Review */}
-      {terms?.partner_section_visible !== false && showPendingSection && (
+      {partnerSectionVisible && showPendingSection && (
         <div className="bento-card border-warning-500/20">
           <div className="flex items-start gap-4">
             <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-warning-500/10 text-warning-400">
@@ -961,7 +961,7 @@ export default function Referral() {
       )}
 
       {/* Status: approved — Partner Badge */}
-      {terms?.partner_section_visible !== false && showApprovedSection && (
+      {partnerSectionVisible && showApprovedSection && (
         <div className="bento-card border-success-500/20">
           <div className="flex items-center gap-4">
             <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-success-500/10 text-success-400">
@@ -990,7 +990,7 @@ export default function Referral() {
       )}
 
       {/* Status: rejected — Rejection Notice */}
-      {terms?.partner_section_visible !== false && showRejectedSection && (
+      {partnerSectionVisible && showRejectedSection && (
         <div className="bento-card border-error-500/20">
           <div className="flex items-start gap-4">
             <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-error-500/10 text-error-400">
@@ -1019,7 +1019,7 @@ export default function Referral() {
 
       {/* ==================== Partner Campaigns Section ==================== */}
 
-      {terms?.partner_section_visible !== false &&
+      {partnerSectionVisible &&
         isPartner &&
         partnerStatus?.campaigns &&
         partnerStatus.campaigns.length > 0 && (
