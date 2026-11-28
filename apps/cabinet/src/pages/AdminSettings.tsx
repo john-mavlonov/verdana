@@ -17,6 +17,7 @@ import { usePlatform } from '../platform/hooks/usePlatform';
 import { AnalyticsTab } from '../components/admin/AnalyticsTab';
 import { BrandingTab } from '../components/admin/BrandingTab';
 import { MenuEditorTab } from '../components/admin/MenuEditorTab';
+import { MiniAppSettingsTab } from '../components/admin/MiniAppSettingsTab';
 import { ThemeTab } from '../components/admin/ThemeTab';
 import { FavoritesTab } from '../components/admin/FavoritesTab';
 import { SettingsTab } from '../components/admin/SettingsTab';
@@ -156,7 +157,7 @@ export default function AdminSettings() {
   const sectionTitle = useMemo(() => {
     // Special items
     const specialItem = SETTINGS_TREE.specialItems.find((item) => item.id === activeSection);
-    if (specialItem) return t(`admin.settings.${specialItem.id}`);
+    if (specialItem) return specialItem.id === 'miniapp' ? 'Telegram Mini App' : t(`admin.settings.${specialItem.id}`);
 
     // Tree sub-items
     if (activeTreeInfo) return t(`admin.settings.tree.${activeTreeInfo.child.id}`);
@@ -189,6 +190,14 @@ export default function AdminSettings() {
         return <ThemeTab />;
       case 'buttons':
         return <MenuEditorTab />;
+      case 'miniapp':
+        return (
+          <MiniAppSettingsTab
+            settings={allSettings ?? []}
+            isFavorite={isFavorite}
+            toggleFavorite={toggleFavorite}
+          />
+        );
       case 'favorites':
         return (
           <FavoritesTab
