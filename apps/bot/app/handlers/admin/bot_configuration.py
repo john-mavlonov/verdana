@@ -1715,6 +1715,11 @@ def _render_setting_text(key: str, language: str = 'ru') -> str:
         ),
         texts.t('BOT_SETTINGS_UI_RENDER_SETTING_TEXT_102', '📝 Тип: {value1}').format(value1=type_label),
         texts.t('BOT_SETTINGS_UI_RENDER_SETTING_TEXT_103', '📌 Текущее: {value1}').format(value1=summary['current']),
+        '🗂 Источник: ' + {
+            'database': 'PostgreSQL',
+            'environment': '.env / окружение',
+            'default': 'По умолчанию',
+        }.get(summary.get('source'), 'По умолчанию'),
     ]
 
     original_value = summary.get('original')
