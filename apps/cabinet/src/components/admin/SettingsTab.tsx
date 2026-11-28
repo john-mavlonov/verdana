@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { SettingDefinition, adminSettingsApi } from '../../api/adminSettings';
@@ -27,20 +28,31 @@ export function SettingsTab({
 }: SettingsTabProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const [settingsError, setSettingsError] = useState<string | null>(null);
+  const handleSettingsError = (error: unknown) => {
+    const detail = (error as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+    setSettingsError(typeof detail === 'string'
+      ? detail
+      : t('admin.settings.updateFailed', 'Не удалось сохранить настройку. Попробуйте ещё раз.'));
+  };
 
   const updateSettingMutation = useMutation({
     mutationFn: ({ key, value }: { key: string; value: string }) =>
       adminSettingsApi.updateSetting(key, value),
     onSuccess: () => {
+      setSettingsError(null);
       queryClient.invalidateQueries({ queryKey: ['admin-settings'] });
     },
+    onError: handleSettingsError,
   });
 
   const resetSettingMutation = useMutation({
     mutationFn: (key: string) => adminSettingsApi.resetSetting(key),
     onSuccess: () => {
+      setSettingsError(null);
       queryClient.invalidateQueries({ queryKey: ['admin-settings'] });
     },
+    onError: handleSettingsError,
   });
 
   // Search mode: flat list of filtered results
@@ -53,8 +65,14 @@ export function SettingsTab({
       );
     }
     return (
-      <div className="overflow-hidden rounded-xl border border-dark-700/40">
-        {filteredSettings.map((setting, idx) => (
+      <div className="space-y-3">
+        {settingsError && (
+          <div role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+            {settingsError}
+          </div>
+        )}
+        <div className="overflow-hidden rounded-xl border border-dark-700/40">
+          {filteredSettings.map((setting, idx) => (
           <SettingsTableRow
             key={setting.key}
             setting={setting}
@@ -67,6 +85,7 @@ export function SettingsTab({
             isLast={idx === filteredSettings.length - 1}
           />
         ))}
+        </div>
       </div>
     );
   }
@@ -84,6 +103,11 @@ export function SettingsTab({
 
   return (
     <div>
+      {settingsError && (
+        <div role="alert" className="mb-3 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+          {settingsError}
+        </div>
+      )}
       <QuickToggles
         settings={allCategorySettings}
         onUpdate={(key, value) => updateSettingMutation.mutate({ key, value })}
