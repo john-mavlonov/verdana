@@ -1,5 +1,6 @@
 import math
 from datetime import UTC, datetime
+from urllib.parse import urlsplit
 
 import structlog
 from aiogram import types
@@ -25,6 +26,22 @@ from app.utils.subscription_utils import (
 
 
 logger = structlog.get_logger(__name__)
+
+
+def _get_valid_custom_miniapp_url() -> str | None:
+    """Return a usable HTTPS Web App URL, or None for invalid configuration."""
+    url = (settings.MINIAPP_CUSTOM_URL or '').strip()
+    if not url or any(character.isspace() for character in url):
+        return None
+    try:
+        parsed = urlsplit(url)
+        if parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password:
+            return None
+        # Accessing port also rejects malformed port values.
+        _ = parsed.port
+    except ValueError:
+        return None
+    return url
 
 
 def add_subscription_mirror_selector(
@@ -699,14 +716,18 @@ def get_main_menu_keyboard(
             else:
                 keyboard.append([_fallback_connect_button()])
         elif connect_mode == 'miniapp_custom':
-            keyboard.append(
-                [
-                    InlineKeyboardButton(
-                        text=texts.t('CONNECT_BUTTON', '🔗 Подключиться'),
-                        web_app=types.WebAppInfo(url=settings.MINIAPP_CUSTOM_URL),
-                    )
-                ]
-            )
+            miniapp_url = _get_valid_custom_miniapp_url()
+            if miniapp_url:
+                keyboard.append(
+                    [
+                        InlineKeyboardButton(
+                            text=texts.t('CONNECT_BUTTON', '🔗 Подключиться'),
+                            web_app=types.WebAppInfo(url=miniapp_url),
+                        )
+                    ]
+                )
+            else:
+                keyboard.append([_fallback_connect_button()])
         elif connect_mode == 'link':
             if subscription_link:
                 keyboard.append(
@@ -1210,12 +1231,13 @@ def get_subscription_keyboard(
                     ]
                 )
             elif connect_mode == 'miniapp_custom':
-                if settings.MINIAPP_CUSTOM_URL:
+                miniapp_url = _get_valid_custom_miniapp_url()
+                if miniapp_url:
                     keyboard.append(
                         [
                             InlineKeyboardButton(
                                 text=texts.t('CONNECT_BUTTON', '🔗 Подключиться'),
-                                web_app=types.WebAppInfo(url=settings.MINIAPP_CUSTOM_URL),
+                                web_app=types.WebAppInfo(url=miniapp_url),
                             )
                         ]
                     )
@@ -1251,14 +1273,25 @@ def get_subscription_keyboard(
                     ]
                 )
         elif settings.CONNECT_BUTTON_MODE == 'miniapp_custom':
-            keyboard.append(
-                [
-                    InlineKeyboardButton(
-                        text=texts.t('CONNECT_BUTTON', '🔗 Подключиться'),
-                        web_app=types.WebAppInfo(url=settings.MINIAPP_CUSTOM_URL),
-                    )
-                ]
-            )
+            miniapp_url = _get_valid_custom_miniapp_url()
+            if miniapp_url:
+                keyboard.append(
+                    [
+                        InlineKeyboardButton(
+                            text=texts.t('CONNECT_BUTTON', '🔗 Подключиться'),
+                            web_app=types.WebAppInfo(url=miniapp_url),
+                        )
+                    ]
+                )
+            else:
+                keyboard.append(
+                    [
+                        InlineKeyboardButton(
+                            text=texts.t('CONNECT_BUTTON', '🔗 Подключиться'),
+                            callback_data=f'subscription_connect{_sub_suffix}',
+                        )
+                    ]
+                )
         else:
             keyboard.append(
                 [
