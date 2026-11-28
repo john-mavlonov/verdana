@@ -271,16 +271,19 @@ if [[ "$ACTION" == "update" ]]; then
     BACKUP_ROOT="${BACKUP_DIR:-$HOME/verdana-backups}"
     while IFS= read -r -d '' LOCAL_FILE; do
       CONFLICT_PATH="$LOCAL_FILE"
-      while [[ "$CONFLICT_PATH" == */* ]]; do
-        if git cat-file -e "origin/$BRANCH:$CONFLICT_PATH" 2>/dev/null; then
+      IS_CONFLICT=0
+      while :; do
+        # A tree (directory) is not a collision: only tracked files/symlinks
+        # replacing local untracked paths need to be archived.
+        OBJECT_TYPE="$(git cat-file -t "origin/$BRANCH:$CONFLICT_PATH" 2>/dev/null || true)"
+        if [[ -n "$OBJECT_TYPE" && "$OBJECT_TYPE" != "tree" ]]; then
+          IS_CONFLICT=1
           break
         fi
+        [[ "$CONFLICT_PATH" == */* ]] || break
         CONFLICT_PATH="${CONFLICT_PATH%/*}"
       done
-      if ! git cat-file -e "origin/$BRANCH:$LOCAL_FILE" 2>/dev/null &&
-         ! git cat-file -e "origin/$BRANCH:$CONFLICT_PATH" 2>/dev/null; then
-        continue
-      fi
+      [[ "$IS_CONFLICT" == "1" ]] || continue
       if [[ -z "$UNTRACKED_BACKUP_DIR" ]]; then
         UNTRACKED_BACKUP_DIR="$BACKUP_ROOT/git-untracked-$(date -u +%Y%m%dT%H%M%SZ)-$$"
         mkdir -p "$UNTRACKED_BACKUP_DIR"
