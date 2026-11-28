@@ -82,3 +82,14 @@ def test_webapp_menu_requires_usable_url(monkeypatch: pytest.MonkeyPatch) -> Non
     service._validate_connect_button_dependency(
         'MENU_BUTTON_WEBAPP_URL', 'https://la.verdana.space'
     )
+
+def test_invalid_legacy_mode_can_be_corrected_without_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, 'CONNECT_BUTTON_MODE', 'miniapp_custom')
+    monkeypatch.setattr(settings, 'MAIN_MENU_MODE', 'default')
+    monkeypatch.setattr(settings, 'MENU_BUTTON_WEBAPP_ENABLED', False)
+    monkeypatch.setattr(settings, 'MINIAPP_CUSTOM_URL', '')
+    # The current database state may already be invalid; disabling the broken
+    # mode must remain possible without first configuring an unused URL.
+    service._validate_connect_button_dependency('CONNECT_BUTTON_MODE', 'miniapp_subscription')
+    service._validate_connect_button_dependency('MAIN_MENU_MODE', 'default')
+    service._validate_connect_button_dependency('MENU_BUTTON_WEBAPP_ENABLED', False)
