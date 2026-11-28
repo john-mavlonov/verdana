@@ -901,10 +901,20 @@ async def main():
             logger.warning('Не удалось отправить стартовое уведомление', startup_notify_error=startup_notify_error)
 
         started_at = datetime.now(UTC)
+        # Cabinet and Telegram bot may run in separate processes. Refresh only
+        # changed PostgreSQL overrides; no database mutations or restart needed.
+        next_settings_refresh = asyncio.get_running_loop().time() + 60
 
         try:
             while not killer.exit:
                 await asyncio.sleep(1)
+
+                if asyncio.get_running_loop().time() >= next_settings_refresh:
+                    next_settings_refresh = asyncio.get_running_loop().time() + 60
+                    try:
+                        await bot_configuration_service.refresh_runtime_from_database()
+                    except Exception as error:
+                        logger.warning('Не удалось обновить настройки из PostgreSQL', error=str(error))
 
                 if monitoring_task.done():
                     exception = monitoring_task.exception()
