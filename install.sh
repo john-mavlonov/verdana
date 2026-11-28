@@ -2,7 +2,13 @@
 set -Eeuo pipefail
 umask 077
 
-ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+# Allow a one-time bootstrap of an updated installer from "git show" even if
+# the old local install.sh stops before pulling because of dirty tracked files.
+if [[ -n "${VERDANA_INSTALL_ROOT_DIR:-}" ]]; then
+  ROOT_DIR="$(cd -- "$VERDANA_INSTALL_ROOT_DIR" && pwd)"
+else
+  ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+fi
 cd "$ROOT_DIR"
 
 COLOR_RESET=''
