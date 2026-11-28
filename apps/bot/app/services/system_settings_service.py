@@ -2,6 +2,7 @@ import hashlib
 import json
 import os
 import re
+from urllib.parse import urlsplit
 from dataclasses import dataclass
 from typing import Any, ClassVar, Optional, Union, get_args, get_origin
 
@@ -2005,6 +2006,51 @@ class BotConfigurationService:
         return cls._is_env_override(key)
 
     @classmethod
+    def get_setting_source(cls, key: str) -> str:
+        """Current authority: database, environment (.env), or application default.
+
+        Only infrastructure bootstrap settings are pinned to the environment.
+        All editable settings prefer a saved PostgreSQL override.
+        """
+        if cls.is_env_locked(key):
+            return 'environment'
+        if cls.has_override(key):
+            return 'database'
+        if key in cls._env_override_keys:
+            return 'environment'
+        return 'default'
+
+    @staticmethod
+    def _valid_miniapp_url(value: Any) -> bool:
+        url = str(value or '').strip()
+        if not url or any(char.isspace() for char in url):
+            return False
+        try:
+            parsed = urlsplit(url)
+            return (
+                parsed.scheme == 'https'
+                and bool(parsed.hostname)
+                and parsed.username is None
+                and parsed.password is None
+                and parsed.port != 0
+            )
+        except ValueError:
+            return False
+
+    @classmethod
+    def _validate_connect_button_dependency(cls, key: str, value: Any) -> None:
+        """Prevent saving a Web App mode with a missing or invalid HTTPS URL."""
+        if key == 'MINIAPP_CUSTOM_URL' and value:
+            if not cls._valid_miniapp_url(value):
+                raise ValueError('MINIAPP_CUSTOM_URL должен содержать корректный HTTPS URL.')
+        if key == 'CONNECT_BUTTON_MODE' and value == 'miniapp_custom':
+            if not cls._valid_miniapp_url(settings.MINIAPP_CUSTOM_URL):
+                raise ValueError('Для режима miniapp_custom сначала укажите MINIAPP_CUSTOM_URL (HTTPS).')
+        if key == 'MINIAPP_CUSTOM_URL' and settings.CONNECT_BUTTON_MODE == 'miniapp_custom':
+            if not cls._valid_miniapp_url(value):
+                raise ValueError('Нельзя удалить MINIAPP_CUSTOM_URL, пока включён режим miniapp_custom.')
+
+    @classmethod
     def get_current_value(cls, key: str) -> Any:
         return getattr(settings, key)
 
@@ -2602,6 +2648,8 @@ class BotConfigurationService:
 
             parse_mirror_origins(value, strict=True)
 
+        cls._validate_connect_button_dependency(key, value)
+
         from app.services.cispay_recurrent_guard import guard_cispay_credentials
 
         await guard_cispay_credentials(db, key, value)
@@ -2637,9 +2685,12 @@ class BotConfigurationService:
         if cls.is_read_only(key) and not force:
             raise ReadOnlySettingError(f'Setting {key} is read-only')
 
+        original = cls.get_original_value(key)
+        cls._validate_connect_button_dependency(key, original)
+
         from app.services.cispay_recurrent_guard import guard_cispay_credentials
 
-        await guard_cispay_credentials(db, key, cls.get_original_value(key))
+        await guard_cispay_credentials(db, key, original)
         await delete_system_setting(db, key)
         if commit:
             await db.commit()
@@ -2758,6 +2809,7 @@ class BotConfigurationService:
             'category_key': definition.category_key,
             'category_label': cls.get_category_label(definition.category_key, language),
             'has_override': has_override,
+            'source': cls.get_setting_source(key),
             'is_read_only': cls.is_read_only(key),
         }
 
