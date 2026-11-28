@@ -247,7 +247,7 @@ export function SettingsTreeSidebar({
               )}
             >
               {item.icon && <span className="text-sm">{item.icon}</span>}
-              <span className="text-sm font-medium">{t(`admin.settings.${item.id}`, item.id)}</span>
+              <span className="text-sm font-medium">{item.id === 'miniapp' ? 'Telegram Mini App' : t(`admin.settings.${item.id}`, item.id)}</span>
             </button>
           );
         })}
