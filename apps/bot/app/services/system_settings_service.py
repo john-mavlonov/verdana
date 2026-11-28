@@ -2039,16 +2039,35 @@ class BotConfigurationService:
 
     @classmethod
     def _validate_connect_button_dependency(cls, key: str, value: Any) -> None:
-        """Prevent saving a Web App mode with a missing or invalid HTTPS URL."""
-        if key == 'MINIAPP_CUSTOM_URL' and value:
-            if not cls._valid_miniapp_url(value):
-                raise ValueError('MINIAPP_CUSTOM_URL должен содержать корректный HTTPS URL.')
-        if key == 'CONNECT_BUTTON_MODE' and value == 'miniapp_custom':
-            if not cls._valid_miniapp_url(settings.MINIAPP_CUSTOM_URL):
+        """Enforce cross-field Web App URL requirements before persisting a change."""
+        affected = {
+            'MINIAPP_CUSTOM_URL',
+            'CONNECT_BUTTON_MODE',
+            'MAIN_MENU_MODE',
+            'MENU_BUTTON_WEBAPP_ENABLED',
+            'MENU_BUTTON_WEBAPP_URL',
+        }
+        if key not in affected:
+            return
+
+        def candidate(field: str) -> Any:
+            return value if field == key else getattr(settings, field)
+
+        miniapp_url = candidate('MINIAPP_CUSTOM_URL')
+        menu_url = candidate('MENU_BUTTON_WEBAPP_URL')
+        if miniapp_url and not cls._valid_miniapp_url(miniapp_url):
+            raise ValueError('MINIAPP_CUSTOM_URL должен содержать корректный HTTPS URL.')
+        if menu_url and not cls._valid_miniapp_url(menu_url):
+            raise ValueError('MENU_BUTTON_WEBAPP_URL должен содержать корректный HTTPS URL.')
+        if candidate('CONNECT_BUTTON_MODE') == 'miniapp_custom':
+            if not cls._valid_miniapp_url(miniapp_url):
                 raise ValueError('Для режима miniapp_custom сначала укажите MINIAPP_CUSTOM_URL (HTTPS).')
-        if key == 'MINIAPP_CUSTOM_URL' and settings.CONNECT_BUTTON_MODE == 'miniapp_custom':
-            if not cls._valid_miniapp_url(value):
-                raise ValueError('Нельзя удалить MINIAPP_CUSTOM_URL, пока включён режим miniapp_custom.')
+        if candidate('MAIN_MENU_MODE') == 'cabinet':
+            if not cls._valid_miniapp_url(miniapp_url):
+                raise ValueError('Для режима cabinet сначала укажите MINIAPP_CUSTOM_URL (HTTPS).')
+        if candidate('MENU_BUTTON_WEBAPP_ENABLED'):
+            if not cls._valid_miniapp_url(menu_url or miniapp_url):
+                raise ValueError('Для кнопки Telegram Web App нужен MENU_BUTTON_WEBAPP_URL или MINIAPP_CUSTOM_URL (HTTPS).')
 
     @classmethod
     def get_current_value(cls, key: str) -> Any:
