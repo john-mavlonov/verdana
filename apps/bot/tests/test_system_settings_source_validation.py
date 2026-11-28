@@ -45,6 +45,8 @@ def test_cannot_clear_custom_url_while_mode_active(monkeypatch: pytest.MonkeyPat
 
 def test_normal_mode_does_not_require_miniapp_url(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, 'CONNECT_BUTTON_MODE', 'miniapp_subscription')
+    monkeypatch.setattr(settings, 'MAIN_MENU_MODE', 'default')
+    monkeypatch.setattr(settings, 'MENU_BUTTON_WEBAPP_ENABLED', False)
     monkeypatch.setattr(settings, 'MINIAPP_CUSTOM_URL', '')
     service._validate_connect_button_dependency('CONNECT_BUTTON_MODE', 'miniapp_subscription')
     service._validate_connect_button_dependency('MINIAPP_CUSTOM_URL', '')
@@ -61,3 +63,22 @@ def test_source_reports_actual_configuration_authority(monkeypatch: pytest.Monke
 
     monkeypatch.setattr(service, '_overrides_raw', {'CONNECT_BUTTON_MODE': 'miniapp_custom'})
     assert service.get_setting_source('CONNECT_BUTTON_MODE') == 'database'
+
+def test_cabinet_mode_requires_custom_https_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, 'CONNECT_BUTTON_MODE', 'miniapp_subscription')
+    monkeypatch.setattr(settings, 'MINIAPP_CUSTOM_URL', '')
+    with pytest.raises(ValueError, match='MINIAPP_CUSTOM_URL'):
+        service._validate_connect_button_dependency('MAIN_MENU_MODE', 'cabinet')
+
+
+def test_webapp_menu_requires_usable_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, 'CONNECT_BUTTON_MODE', 'miniapp_subscription')
+    monkeypatch.setattr(settings, 'MAIN_MENU_MODE', 'default')
+    monkeypatch.setattr(settings, 'MINIAPP_CUSTOM_URL', '')
+    monkeypatch.setattr(settings, 'MENU_BUTTON_WEBAPP_URL', '')
+    with pytest.raises(ValueError, match='MENU_BUTTON_WEBAPP_URL'):
+        service._validate_connect_button_dependency('MENU_BUTTON_WEBAPP_ENABLED', True)
+
+    service._validate_connect_button_dependency(
+        'MENU_BUTTON_WEBAPP_URL', 'https://la.verdana.space'
+    )
