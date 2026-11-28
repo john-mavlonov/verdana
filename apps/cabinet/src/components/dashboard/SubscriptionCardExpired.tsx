@@ -3,7 +3,7 @@ import { uiLocale } from '@/utils/uiLocale';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useLocation } from 'react-router';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AxiosError } from 'axios';
 import type { Subscription } from '../../types';
 import { subscriptionApi } from '../../api/subscription';
@@ -63,6 +63,20 @@ export default function SubscriptionCardExpired({
   // Старая подписка (куплена в классике, тарифа нет): продлевать нечего,
   // единственная кнопка ведёт на витрину тарифов с этой подпиской.
   const requiresTariff = needsTariff(subscription);
+  const trafficPackagesQuery = useQuery({
+    queryKey: ['traffic-packages', subscription.id],
+    queryFn: () => subscriptionApi.getTrafficPackages(subscription.id),
+    enabled: isLimited && !requiresTariff && !subscription.is_trial,
+    retry: false,
+    staleTime: 30_000,
+  });
+  const canBuyTraffic = (trafficPackagesQuery.data?.length ?? 0) > 0;
+  const limitedActionPath =
+    requiresTariff || subscription.is_trial
+      ? tariffSelectionPath(subscription.id)
+      : canBuyTraffic
+        ? `/subscriptions/${subscription.id}?action=traffic`
+        : `/subscriptions/${subscription.id}/renew`;
 
   // For daily subs, check if balance covers daily price; otherwise 100 kopeks minimum
   const dailyPrice = subscription.daily_price_kopeks ?? 0;
@@ -266,11 +280,8 @@ export default function SubscriptionCardExpired({
       <div className="flex gap-2.5">
         {isLimited ? (
           <Link
-            to={
-              requiresTariff
-                ? tariffSelectionPath(subscription.id)
-                : tariffSelectionPath(subscription.id)
-            }
+            to={limitedActionPath}
+            onClick={() => haptic.buttonPressHeavy()}
             className="flex flex-1 items-center justify-center gap-2 rounded-[14px] py-3.5 text-[15px] font-semibold tracking-tight text-white transition-all duration-300"
             style={{
               background: accent.gradient,
@@ -278,73 +289,76 @@ export default function SubscriptionCardExpired({
             }}
           >
             <PlusIcon className="h-4 w-4" />
-            {requiresTariff ? t('subscription.cta.moveToTariff') : t('subscription.buyTraffic')}
+            {requiresTariff
+              ? t('subscription.cta.moveToTariff')
+              : subscription.is_trial
+                ? t('subscription.trialUpgrade.title')
+                : canBuyTraffic
+                  ? t('subscription.buyTraffic')
+                  : t('subscription.extend', 'Продлить подписку')}
           </Link>
         ) : (
           <>
             {/* Quick Renew or Top Up button (hidden for expired trials) */}
-            {!subscription.is_trial && (
-              <>
-                {!isInstantRenew ? (
-                  <Link
-                    to={
-                      requiresTariff
-                        ? tariffSelectionPath(subscription.id)
-                        : `/subscriptions/${subscription.id}/renew`
-                    }
-                    onClick={() => haptic.buttonPressHeavy()}
-                    className="flex flex-1 items-center justify-center gap-2 rounded-[14px] py-3.5 text-[15px] font-semibold tracking-tight text-white transition-all duration-300"
-                    style={{
-                      background: accent.gradient,
-                      boxShadow: `0 4px 20px rgba(${accent.r},${accent.g},${accent.b},0.2)`,
-                    }}
-                  >
+            {!subscription.is_trial &&
+              (!isInstantRenew ? (
+                <Link
+                  to={
+                    requiresTariff
+                      ? tariffSelectionPath(subscription.id)
+                      : `/subscriptions/${subscription.id}/renew`
+                  }
+                  onClick={() => haptic.buttonPressHeavy()}
+                  className="flex flex-1 items-center justify-center gap-2 rounded-[14px] py-3.5 text-[15px] font-semibold tracking-tight text-white transition-all duration-300"
+                  style={{
+                    background: accent.gradient,
+                    boxShadow: `0 4px 20px rgba(${accent.r},${accent.g},${accent.b},0.2)`,
+                  }}
+                >
+                  <SubscriptionIcon className="h-4 w-4" />
+                  {requiresTariff
+                    ? t('subscription.cta.moveToTariff')
+                    : t('dashboard.expired.quickRenew')}
+                </Link>
+              ) : hasBalance ? (
+                <button
+                  type="button"
+                  onClick={handleQuickRenew}
+                  disabled={isRenewing}
+                  className="flex flex-1 items-center justify-center gap-2 rounded-[14px] py-3.5 text-[15px] font-semibold tracking-tight text-white transition-all duration-300 disabled:opacity-50"
+                  style={{
+                    background: accent.gradient,
+                    boxShadow: `0 4px 20px rgba(${accent.r},${accent.g},${accent.b},0.2)`,
+                  }}
+                >
+                  {isRenewing ? (
+                    <span
+                      className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white"
+                      aria-hidden="true"
+                    />
+                  ) : (
                     <SubscriptionIcon className="h-4 w-4" />
-                    {requiresTariff
-                      ? t('subscription.cta.moveToTariff')
+                  )}
+                  {isRenewing
+                    ? t('common.loading')
+                    : isDisabledDaily
+                      ? t('dashboard.suspended.resume')
                       : t('dashboard.expired.quickRenew')}
-                  </Link>
-                ) : hasBalance ? (
-                  <button
-                    type="button"
-                    onClick={handleQuickRenew}
-                    disabled={isRenewing}
-                    className="flex flex-1 items-center justify-center gap-2 rounded-[14px] py-3.5 text-[15px] font-semibold tracking-tight text-white transition-all duration-300 disabled:opacity-50"
-                    style={{
-                      background: accent.gradient,
-                      boxShadow: `0 4px 20px rgba(${accent.r},${accent.g},${accent.b},0.2)`,
-                    }}
-                  >
-                    {isRenewing ? (
-                      <span
-                        className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white"
-                        aria-hidden="true"
-                      />
-                    ) : (
-                      <SubscriptionIcon className="h-4 w-4" />
-                    )}
-                    {isRenewing
-                      ? t('common.loading')
-                      : isDisabledDaily
-                        ? t('dashboard.suspended.resume')
-                        : t('dashboard.expired.quickRenew')}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleTopUp}
-                    className="flex flex-1 items-center justify-center gap-2 rounded-[14px] py-3.5 text-[15px] font-semibold tracking-tight text-white transition-all duration-300"
-                    style={{
-                      background: accent.gradient,
-                      boxShadow: `0 4px 20px rgba(${accent.r},${accent.g},${accent.b},0.2)`,
-                    }}
-                  >
-                    <PlusIcon className="h-4 w-4" />
-                    {t('dashboard.expired.topUp')}
-                  </button>
-                )}
-              </>
-            )}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleTopUp}
+                  className="flex flex-1 items-center justify-center gap-2 rounded-[14px] py-3.5 text-[15px] font-semibold tracking-tight text-white transition-all duration-300"
+                  style={{
+                    background: accent.gradient,
+                    boxShadow: `0 4px 20px rgba(${accent.r},${accent.g},${accent.b},0.2)`,
+                  }}
+                >
+                  <PlusIcon className="h-4 w-4" />
+                  {t('dashboard.expired.topUp')}
+                </button>
+              ))}
 
             {/* Tariffs (go to purchase page) — full-width for trials */}
             {!requiresTariff && (

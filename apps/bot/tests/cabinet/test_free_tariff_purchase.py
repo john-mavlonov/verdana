@@ -135,7 +135,9 @@ async def test_unlimited_tariff_clears_old_device_cap_without_addon_charge(monke
         assert options['device_limit'] == 0
         assert options['extra_devices_count'] == 0
 
-        response = await purchase_tariff(TariffPurchaseRequest(tariff_id=1, period_days=30), user, db)
+        response = await purchase_tariff(
+            TariffPurchaseRequest(tariff_id=1, period_days=30, subscription_id=10), user, db
+        )
 
         assert response['success'] is True
         await db.refresh(subscription)
@@ -162,7 +164,9 @@ async def test_unlimited_tariff_checkout_on_postgres(postgres_database, monkeypa
         user.balance_kopeks = 100000
         await db.commit()
 
-        response = await purchase_tariff(TariffPurchaseRequest(tariff_id=1, period_days=30), user, db)
+        response = await purchase_tariff(
+            TariffPurchaseRequest(tariff_id=1, period_days=30, subscription_id=10), user, db
+        )
 
         assert response['success'] is True
         await db.refresh(subscription)

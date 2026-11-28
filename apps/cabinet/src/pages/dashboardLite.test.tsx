@@ -157,7 +157,7 @@ describe('DashboardLite', () => {
 
     const action = await primaryAction();
     expect(action.textContent).toContain('lite.action.buy');
-    expect(action.getAttribute('href')).toBe('/subscription/purchase');
+    expect(action.getAttribute('href')).toBe('/subscription/purchase?subscriptionId=7');
   });
 
   it('без подписки ведёт в витрину тарифов', async () => {
@@ -261,10 +261,8 @@ describe('DashboardLite', () => {
     expect(screen.queryByRole('link', { name: /^lite\.action\./ })).toBeNull();
 
     const basic = screen.getByText('Базовый').closest('a');
-    expect(basic?.getAttribute('href')).toBe('/subscription/purchase?subscriptionId=7');
-    expect(screen.getByText('Премиум').closest('a')?.getAttribute('href')).toBe(
-      '/subscription/purchase?subscriptionId=9',
-    );
+    expect(basic?.getAttribute('href')).toBe('/subscriptions/7');
+    expect(screen.getByText('Премиум').closest('a')?.getAttribute('href')).toBe('/subscriptions/9');
   });
 
   it('единственная подписка в мультитарифе спрашивается по id — иначе экран пустой', async () => {

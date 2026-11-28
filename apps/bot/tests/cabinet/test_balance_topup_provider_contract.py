@@ -233,6 +233,8 @@ async def test_antilopay_respects_effective_database_options(
         max_amount_kopeks=100000,
         sub_options=sub_options,
         description=None,
+        icon_url=None,
+        icon_color=None,
         quick_amounts=None,
         sort_order=0,
         open_url_direct=False,

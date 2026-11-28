@@ -22,6 +22,32 @@ export type TariffActionKind =
   /** Обычная покупка. */
   | 'purchase';
 
+export interface VisibleTariffOptions {
+  subscription: Subscription | null;
+  isMultiTariff: boolean;
+  switchSelection?: boolean;
+}
+
+export function getVisibleTariffs(tariffs: Tariff[], options: VisibleTariffOptions): Tariff[] {
+  const { subscription, isMultiTariff, switchSelection = false } = options;
+
+  return tariffs
+    .filter((tariff) => {
+      if (tariff.is_available === false) return false;
+      if (isMultiTariff && tariff.is_purchased) return false;
+      if (switchSelection && (tariff.id === subscription?.tariff_id || tariff.is_current))
+        return false;
+      return true;
+    })
+    .sort((a, b) => {
+      const aIsCurrent = a.is_current || a.id === subscription?.tariff_id;
+      const bIsCurrent = b.is_current || b.id === subscription?.tariff_id;
+      if (aIsCurrent && !bIsCurrent) return -1;
+      if (!aIsCurrent && bIsCurrent) return 1;
+      return 0;
+    });
+}
+
 export interface TariffActionInput {
   tariff: Pick<Tariff, 'id' | 'is_current'>;
   subscription: Subscription | null;

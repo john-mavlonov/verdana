@@ -112,18 +112,14 @@ describe('ряд «Тариф» + «Осталось»', () => {
     expect(name.className).toContain('line-clamp-2');
     expect(name.className).not.toContain('truncate');
 
-    const tariffLink = container.querySelector(
-      'a[href="/subscription/purchase?subscriptionId=42"]',
-    );
+    const tariffLink = container.querySelector('a[href="/subscriptions/42"]');
     expect(tariffLink?.querySelector('[aria-hidden="true"] svg')).toBeTruthy();
   });
 
   it('может показать сводку без ссылки на текущую страницу тарифа', async () => {
     const container = await renderCard(subscription(), 0, false);
 
-    expect(
-      container.querySelector('a[href="/subscription/purchase?subscriptionId=42"]'),
-    ).toBeNull();
+    expect(container.querySelector('a[href="/subscriptions/42"]')).toBeNull();
     expect(screen.getByText('🟡 Компания - 10 устройств')).toBeTruthy();
   });
 

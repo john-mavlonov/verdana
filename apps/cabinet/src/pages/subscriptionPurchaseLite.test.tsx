@@ -131,6 +131,14 @@ describe('витрина тарифов на странице покупки', (
     expect(screen.queryByText('Доступных опций нет')).toBeNull();
   });
 
+  it('независимая новая покупка не загружает и не предвыбирает текущую подписку', async () => {
+    renderPage();
+
+    expect(await screen.findByText('Базовый')).toBeTruthy();
+    expect(getSubscription).not.toHaveBeenCalled();
+    expect(screen.queryByText('Через платёжную систему')).toBeNull();
+  });
+
   it('в простом виде показывает те же тарифы', async () => {
     getLiteModeEnabled.mockResolvedValue({ enabled: true });
     renderPage();

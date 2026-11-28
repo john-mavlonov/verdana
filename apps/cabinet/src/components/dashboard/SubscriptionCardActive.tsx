@@ -10,7 +10,7 @@ import { useTheme } from '../../hooks/useTheme';
 import { useTrafficZone } from '../../hooks/useTrafficZone';
 import { formatTraffic } from '../../utils/formatTraffic';
 import { getGlassColors } from '../../utils/glassTheme';
-import { tariffSelectionPath } from '../../utils/legacySubscription';
+import { subscriptionDetailsPath } from '../../utils/legacySubscription';
 import { CalendarIcon, ChevronRightIcon, SparklesIcon } from '@/components/icons';
 import type { Subscription } from '../../types';
 
@@ -200,7 +200,7 @@ export default function SubscriptionCardActive({
             (DESIGN.md Status-Hue Lockout) was wrong. */}
         {showTariffLink ? (
           <Link
-            to={tariffSelectionPath(subscription.id)}
+            to={subscriptionDetailsPath(subscription.id)}
             className="group min-w-0 flex-1 rounded-[14px] p-3.5 transition-colors"
             style={tariffTileStyle}
           >

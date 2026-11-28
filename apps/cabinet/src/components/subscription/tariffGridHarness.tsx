@@ -29,7 +29,12 @@ const base = (overrides: Partial<Tariff> & { id: number; name: string }): Tariff
 
 export function render(
   tariffs: Array<Partial<Tariff> & { id: number; name: string }>,
-  options: { currentTariffId?: number; subscription?: Partial<Subscription> } = {},
+  options: {
+    currentTariffId?: number;
+    subscription?: Partial<Subscription>;
+    onSelectTariff?: (tariff: Tariff) => void;
+    onSwitchTariff?: (tariffId: number) => void;
+  } = {},
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   rtlRender(
@@ -47,8 +52,8 @@ export function render(
           purchaseOptions={undefined}
           isTariffsMode
           isMultiTariff={false}
-          onSelectTariff={() => {}}
-          onSwitchTariff={() => {}}
+          onSelectTariff={options.onSelectTariff ?? (() => {})}
+          onSwitchTariff={options.onSwitchTariff ?? (() => {})}
         />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -58,7 +63,7 @@ export function render(
 /** Карточка тарифа — ближайший блок вокруг его названия. */
 export function cardFor(name: string): HTMLElement {
   const title = screen.getByText(name);
-  const card = title.closest('article');
+  const card = title.closest('article, button');
   if (!card) throw new Error(`не нашёл карточку тарифа ${name}`);
   return card as HTMLElement;
 }

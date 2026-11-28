@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { tariffAction, type TariffActionInput } from './tariffAction';
+import { getVisibleTariffs, tariffAction, type TariffActionInput } from './tariffAction';
 import type { PurchaseOptions, Subscription, Tariff } from '../../../types';
 
 /**
@@ -30,6 +30,33 @@ function ask(over: Partial<TariffActionInput> = {}) {
     ...over,
   });
 }
+
+describe('getVisibleTariffs', () => {
+  const tariffs = [
+    { id: 1, name: 'Текущий', is_current: true, is_available: true, is_purchased: false },
+    { id: 2, name: 'Триал как имя', is_current: false, is_available: true, is_purchased: false },
+    { id: 3, name: 'Купленный', is_current: false, is_available: true, is_purchased: true },
+    { id: 4, name: 'Недоступный', is_current: false, is_available: false, is_purchased: false },
+  ] as Tariff[];
+
+  it('applies availability and purchased state in one shared filter without name heuristics', () => {
+    expect(
+      getVisibleTariffs(tariffs, { subscription: null, isMultiTariff: true }).map(
+        (item) => item.id,
+      ),
+    ).toEqual([1, 2]);
+  });
+
+  it('scoped switch excludes the selected current tariff and already purchased targets', () => {
+    expect(
+      getVisibleTariffs(tariffs, {
+        subscription: { ...activeSub, tariff_id: 1 } as Subscription,
+        isMultiTariff: true,
+        switchSelection: true,
+      }).map((item) => item.id),
+    ).toEqual([2]);
+  });
+});
 
 describe('tariffAction', () => {
   it('без подписки — обычная покупка', () => {

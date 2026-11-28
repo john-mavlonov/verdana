@@ -1,6 +1,6 @@
 import { safeSession } from './utils/safeStorage';
 import { lazy, Suspense, type ComponentType } from 'react';
-import { Routes, Route, Navigate, useLocation, useParams } from 'react-router';
+import { Routes, Route, Navigate, useLocation } from 'react-router';
 import { useAuthStore } from './store/auth';
 
 /**
@@ -45,6 +45,9 @@ import { ScreenViewReporter } from './components/ScreenViewReporter';
 import { useAnalyticsCounters } from './hooks/useAnalyticsCounters';
 import { useSiteVerification } from './hooks/useSiteVerification';
 import { useDoneKey } from './hooks/useDoneKey';
+import LegacySubscriptionRedirect, {
+  SUBSCRIPTION_DETAIL_ROUTE,
+} from './pages/LegacySubscriptionRedirect';
 // Auth pages - load immediately (small)
 import Login from './pages/Login';
 import TelegramCallback from './pages/TelegramCallback';
@@ -61,6 +64,7 @@ import HomeScreen from './pages/HomeScreen';
 
 // User pages - lazy load
 const Subscriptions = lazyWithRetry(() => import('./pages/Subscriptions'));
+const SubscriptionScreen = lazyWithRetry(() => import('./pages/SubscriptionScreen'));
 // Развилка простого и полного вида страницы подписки (оба экрана внутри ленивые).
 const SubscriptionPurchase = lazyWithRetry(() => import('./pages/SubscriptionPurchase'));
 const Balance = lazyWithRetry(() => import('./pages/Balance'));
@@ -277,12 +281,6 @@ function BlockingOverlay() {
   return null;
 }
 
-/** Keep old subscription URLs usable while sending users to the purchase flow. */
-function LegacySubscriptionRedirect() {
-  const { subscriptionId } = useParams<{ subscriptionId: string }>();
-  return <Navigate to={`/subscription/purchase?subscriptionId=${subscriptionId}`} replace />;
-}
-
 function App() {
   useAnalyticsCounters();
   // Pulls site-verification tokens (Antilopay apay-tag etc.) from the bot
@@ -384,10 +382,12 @@ function App() {
           }
         />
         <Route
-          path="/subscriptions/:subscriptionId"
+          path={SUBSCRIPTION_DETAIL_ROUTE}
           element={
             <ProtectedRoute>
-              <LegacySubscriptionRedirect />
+              <LazyPage>
+                <SubscriptionScreen />
+              </LazyPage>
             </ProtectedRoute>
           }
         />

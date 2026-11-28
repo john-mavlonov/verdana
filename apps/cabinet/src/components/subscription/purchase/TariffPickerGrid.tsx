@@ -1,12 +1,12 @@
 import { tariffTrafficLabel } from '../../../utils/tariffTrafficLabel';
 import { useTranslation } from 'react-i18next';
-import { BestValueBadge } from '../BestValueBadge';
+import { BEST_VALUE_BORDER, BestValueBadge, bestValueFrame } from '../BestValueBadge';
 import { useNavigate } from 'react-router';
 import { useTheme } from '../../../hooks/useTheme';
 import { getGlassColors } from '../../../utils/glassTheme';
 import { CheckIcon, GiftIcon } from '@/components/icons';
 import type { Tariff, Subscription, PurchaseOptions } from '../../../types';
-import { tariffAction } from './tariffAction';
+import { getVisibleTariffs, tariffAction } from './tariffAction';
 
 // ──────────────────────────────────────────────────────────────────
 // TariffPickerGrid
@@ -79,24 +79,10 @@ export function TariffPickerGrid({
           </div>
         )}
       <div className="grid grid-cols-1 gap-4">
-        {[...tariffs]
-          .filter((tariff) => {
-            // In multi-tariff mode: hide already purchased tariffs
-            if (isMultiTariff && tariff.is_purchased) return false;
-            if (subscription?.is_trial && tariff.name.toLowerCase().includes('trial')) {
-              return false;
-            }
-            return true;
-          })
-          .sort((a, b) => {
-            const aIsCurrent = a.is_current || a.id === subscription?.tariff_id;
-            const bIsCurrent = b.is_current || b.id === subscription?.tariff_id;
-            if (aIsCurrent && !bIsCurrent) return -1;
-            if (!aIsCurrent && bIsCurrent) return 1;
-            return 0;
-          })
-          .map((tariff) => {
+        {getVisibleTariffs(tariffs, { subscription, isMultiTariff, switchSelection }).map(
+          (tariff) => {
             const isCurrentTariff = tariff.is_current || tariff.id === subscription?.tariff_id;
+            const isHighlightedTariff = Boolean(tariff.is_highlighted && !isCurrentTariff);
             const isSelected = selectedTariffId === tariff.id;
             // Ветвление действия общее для обеих витрин: переключение тарифа
             // открывает существующий сценарий смены, остальные действия — форму покупки.
@@ -113,9 +99,10 @@ export function TariffPickerGrid({
               borderColor:
                 isSelected || isCurrentTariff
                   ? 'rgba(var(--color-accent-400), 0.62)'
-                  : tariff.is_highlighted
-                    ? 'rgba(var(--color-accent-400), 0.32)'
+                  : isHighlightedTariff
+                    ? BEST_VALUE_BORDER
                     : g.cardBorder,
+              borderWidth: isHighlightedTariff ? 2 : 1,
               boxShadow:
                 isSelected || isCurrentTariff
                   ? '0 0 0 1px rgba(var(--color-accent-400), 0.12)'
@@ -213,13 +200,16 @@ export function TariffPickerGrid({
                       )}`
                     : undefined
                 }
-                className="flex w-full overflow-hidden rounded-2xl border text-left transition-colors hover:border-accent-400/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-400"
+                className={`flex w-full overflow-hidden rounded-2xl border text-left transition-colors hover:border-accent-400/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-400 ${
+                  isHighlightedTariff ? bestValueFrame(isSelected) : ''
+                }`}
                 style={rowStyle}
               >
                 {rowContent}
               </button>
             );
-          })}
+          },
+        )}
       </div>
     </>
   );

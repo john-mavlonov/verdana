@@ -92,11 +92,9 @@ async def test_preview_rejects_renewal_device_override(context, monkeypatch):
     subscription = SimpleNamespace(
         id=8, user_id=1, status='active', tariff_id=7, device_limit=2, is_trial=False, end_date=None
     )
-    monkeypatch.setattr(
-        'app.database.crud.subscription.get_subscription_by_user_and_tariff', AsyncMock(return_value=subscription)
-    )
-    assert (await post(context)).status_code == 409
-    response = await post(context, selected_device_limit=None)
+    monkeypatch.setattr(purchase, 'get_subscription_by_id_for_user', AsyncMock(return_value=subscription))
+    assert (await post(context, subscription_id=8)).status_code == 409
+    response = await post(context, subscription_id=8, selected_device_limit=None)
     assert response.status_code == 200
     assert response.json()['purchase_kind'] == 'paid_renewal'
     assert response.json()['device_selection']['effective_limit'] == 2

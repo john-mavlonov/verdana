@@ -180,6 +180,8 @@ describe('выделенный тариф в списке', () => {
     renderGrid([{ id: 2, name: 'Про', is_highlighted: true }], { currentTariffId: 2 });
 
     expect(screen.queryByText(ru('subscription.bestValue'))).toBeNull();
-    expect(tariffCard('Про').className).toContain('border-accent-500');
+    const currentCard = tariffCard('Про');
+    expect(currentCard.getAttribute('style')).toContain('rgba(var(--color-accent-400), 0.62)');
+    expect(currentCard.className).not.toContain('border-urgent-400');
   });
 });

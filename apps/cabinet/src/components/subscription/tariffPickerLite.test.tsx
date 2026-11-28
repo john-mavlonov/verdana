@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, screen } from '@testing-library/react';
+import { cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 /**
@@ -23,6 +23,7 @@ vi.mock('@/hooks/useCurrency', () => ({
     currencySymbol: '₽',
   }),
 }));
+vi.mock('@/hooks/useTheme', () => ({ useTheme: () => ({ isDark: true }) }));
 
 vi.mock('@/hooks/usePromoDiscount', () => ({
   usePromoDiscount: () => ({
@@ -44,7 +45,7 @@ afterEach(() => {
 });
 
 describe('TariffPickerLite', () => {
-  it('показывает название, характеристики и цену', () => {
+  it('показывает название и характеристики тарифа', () => {
     render([
       {
         ...withPrice(1, 'Базовый', 14900),
@@ -56,7 +57,6 @@ describe('TariffPickerLite', () => {
 
     expect(screen.getByText('Базовый')).toBeTruthy();
     expect(screen.getByText(/200 ГБ/)).toBeTruthy();
-    expect(screen.getByText(/149/)).toBeTruthy();
   });
 
   it('покупка уводит в выбор тарифа', () => {
@@ -91,7 +91,7 @@ describe('TariffPickerLite', () => {
       onSelectTariff,
     });
 
-    expect(screen.getByText('сейчас')).toBeTruthy();
+    expect(screen.getByText('subscription.currentTariff')).toBeTruthy();
     screen.getByRole('button', { name: /Базовый/ }).click();
     expect(onSelectTariff).toHaveBeenCalledTimes(1);
   });
@@ -101,7 +101,7 @@ describe('TariffPickerLite', () => {
       subscription: { tariff_id: 1, is_active: true, is_daily: true, is_trial: false },
     });
 
-    expect(screen.getByText('сейчас')).toBeTruthy();
+    expect(screen.getByText('subscription.currentTariff')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Посуточный/ })).toBeNull();
   });
 
@@ -111,16 +111,24 @@ describe('TariffPickerLite', () => {
     expect(screen.getByText(/Устройств без ограничений/)).toBeTruthy();
   });
 
-  it('старая цена показана зачёркнутой рядом с новой', () => {
-    render([
-      {
-        id: 1,
-        name: 'Со скидкой',
-        periods: [{ days: 30, price_kopeks: 9900, original_price_kopeks: 14900 }] as never,
-      },
-    ]);
+  it('передаёт цену и исходную скидочную цену в форму покупки без преобразования', () => {
+    const onSelectTariff = vi.fn();
+    render(
+      [
+        {
+          id: 1,
+          name: 'Со скидкой',
+          periods: [{ days: 30, price_kopeks: 9900, original_price_kopeks: 14900 }] as never,
+        },
+      ],
+      { onSelectTariff },
+    );
 
-    const was = screen.getByText(/149/);
-    expect(was.className).toContain('line-through');
+    fireEvent.click(screen.getByRole('button', { name: /Со скидкой/ }));
+    expect(onSelectTariff.mock.calls[0][0].periods[0]).toMatchObject({
+      days: 30,
+      price_kopeks: 9900,
+      original_price_kopeks: 14900,
+    });
   });
 });

@@ -29,5 +29,5 @@ async def test_purchase_tariff_tariff_lookup_includes_inactive(monkeypatch, requ
         )
         db.add_all([user, tariff, trial])
         await db.commit()
-        target = await _resolve_tariff_purchase_target(db, user, tariff, request_class(tariff_id=7, period_days=30))
+        target = await _resolve_tariff_purchase_target(db, user, tariff, request_class(tariff_id=7, period_days=30, subscription_id=10))
         assert target is not None and target.id == 10 and target.is_trial

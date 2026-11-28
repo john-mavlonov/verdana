@@ -20,7 +20,7 @@ import { useCurrency } from '@/hooks/useCurrency';
 
 import { formatLiteDate } from '@/utils/liteDate';
 import { liteStatus, type LiteAction } from '@/utils/liteStatus';
-import { tariffSelectionPath } from '@/utils/legacySubscription';
+import { subscriptionDetailsPath, tariffSelectionPath } from '@/utils/legacySubscription';
 
 /** Единственное главное действие экрана — ссылкой или кнопкой, вид один. */
 const PRIMARY_ACTION_CLASS =
@@ -132,9 +132,12 @@ export default function DashboardLite() {
   const actionPath: Record<LiteAction, string> = {
     connect: subscriptionId ? `/connection?sub=${subscriptionId}` : '/connection',
     renew: subscriptionId ? `/subscriptions/${subscriptionId}/renew` : '/subscription/purchase',
-    buy: '/subscription/purchase',
-    manage: subscriptionId ? tariffSelectionPath(subscriptionId) : '/subscription/purchase',
-    chooseTariff: '/subscription/purchase',
+    buy:
+      subscription?.is_trial && subscriptionId
+        ? tariffSelectionPath(subscriptionId)
+        : '/subscription/purchase',
+    manage: subscriptionId ? subscriptionDetailsPath(subscriptionId) : '/subscription/purchase',
+    chooseTariff: subscriptionId ? tariffSelectionPath(subscriptionId) : '/subscription/purchase',
   };
 
   const isLoading = listLoading || (wantsSingle && subLoading);
@@ -268,7 +271,7 @@ export default function DashboardLite() {
           )}
           {subscription && (
             <LiteRow
-              to={tariffSelectionPath(subscription.id)}
+              to={subscriptionDetailsPath(subscription.id)}
               label={t('lite.rows.manage', 'Управление подпиской')}
             />
           )}
@@ -314,7 +317,7 @@ function ManySubscriptions({ items }: ManySubscriptionsProps) {
           {items.map((item) => (
             <LiteRow
               key={item.id}
-              to={tariffSelectionPath(item.id)}
+              to={subscriptionDetailsPath(item.id)}
               label={item.name || t('lite.subscription.untitled', 'Подписка')}
               value={item.endDate ? formatLiteDate(item.endDate) : undefined}
             />
