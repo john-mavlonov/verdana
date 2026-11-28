@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 
-INSTALLER = Path(__file__).resolve().parents[2] / 'install.sh'
+INSTALLER = Path(__file__).resolve().parents[3] / 'install.sh'
 
 
 def test_install_script_parses() -> None:
@@ -29,5 +29,5 @@ def test_update_preserves_database_and_local_edits() -> None:
     assert 'compose up -d --build --no-deps bot cabinet' in script
     assert 'compose up -d --build --remove-orphans' not in script
     assert 'git reset --hard' not in script
-    assert 'docker compose down -v' not in script
+    assert '"${DOCKER[@]}" compose down -v' not in script
     assert 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' in script
