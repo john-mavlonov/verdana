@@ -2481,8 +2481,39 @@ class BotConfigurationService:
 
     @classmethod
     async def reload(cls) -> None:
-        cls._overrides_raw.clear()
-        await cls.initialize()
+        """Reload live settings, restoring defaults for removed database overrides."""
+        await cls.refresh_runtime_from_database()
+
+    @classmethod
+    async def refresh_runtime_from_database(cls) -> None:
+        """Apply changed PostgreSQL settings without changing DB rows.
+
+        This keeps a running Telegram bot consistent with cabinet writes made
+        from another process. Deleted overrides revert to their .env/default
+        values; bootstrap-only values always remain environment-controlled.
+        """
+        cls.initialize_definitions()
+        async with AsyncSessionLocal() as session:
+            result = await session.execute(select(SystemSetting))
+            rows = {row.key: row.value for row in result.scalars().all()}
+
+        valid_overrides: dict[str, str | None] = {}
+        for key, raw_value in rows.items():
+            if key not in cls._definitions or cls.is_read_only(key):
+                continue
+            try:
+                parsed_value = cls.deserialize_value(key, raw_value)
+            except Exception as error:
+                logger.warning('Invalid database setting ignored during refresh', key=key, error=str(error))
+                continue
+            valid_overrides[key] = raw_value
+            if key not in cls._overrides_raw or cls._overrides_raw[key] != raw_value:
+                cls._apply_to_settings(key, parsed_value)
+
+        for key in set(cls._overrides_raw) - set(valid_overrides):
+            cls._apply_to_settings(key, cls.get_original_value(key))
+
+        cls._overrides_raw = valid_overrides
 
     @classmethod
     def deserialize_value(cls, key: str, raw_value: str | None, language: str | None = None) -> Any:
