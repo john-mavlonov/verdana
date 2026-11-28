@@ -1,0 +1,63 @@
+"""Regression tests for DB-led settings and WebApp button dependencies."""
+
+from __future__ import annotations
+
+import pytest
+
+from app.config import settings
+from app.services.system_settings_service import bot_configuration_service as service
+
+
+@pytest.mark.parametrize(
+    ('url', 'valid'),
+    [
+        ('https://la.verdana.space', True),
+        ('https://example.com/miniapp?start=1', True),
+        ('', False),
+        ('   ', False),
+        ('http://example.com', False),
+        ('https://', False),
+        ('https://example.com:bad', False),
+        ('https://user:password@example.com', False),
+        ('https://example.com/path with space', False),
+    ],
+)
+def test_custom_miniapp_url_requires_valid_https(url: str, valid: bool) -> None:
+    assert service._valid_miniapp_url(url) is valid
+
+
+def test_switch_to_custom_requires_https_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, 'MINIAPP_CUSTOM_URL', '')
+    with pytest.raises(ValueError, match='MINIAPP_CUSTOM_URL'):
+        service._validate_connect_button_dependency('CONNECT_BUTTON_MODE', 'miniapp_custom')
+
+    monkeypatch.setattr(settings, 'MINIAPP_CUSTOM_URL', 'https://la.verdana.space')
+    service._validate_connect_button_dependency('CONNECT_BUTTON_MODE', 'miniapp_custom')
+
+
+def test_cannot_clear_custom_url_while_mode_active(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, 'CONNECT_BUTTON_MODE', 'miniapp_custom')
+    with pytest.raises(ValueError, match='MINIAPP_CUSTOM_URL'):
+        service._validate_connect_button_dependency('MINIAPP_CUSTOM_URL', '')
+
+    service._validate_connect_button_dependency('MINIAPP_CUSTOM_URL', 'https://la.verdana.space')
+
+
+def test_normal_mode_does_not_require_miniapp_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, 'CONNECT_BUTTON_MODE', 'miniapp_subscription')
+    monkeypatch.setattr(settings, 'MINIAPP_CUSTOM_URL', '')
+    service._validate_connect_button_dependency('CONNECT_BUTTON_MODE', 'miniapp_subscription')
+    service._validate_connect_button_dependency('MINIAPP_CUSTOM_URL', '')
+
+
+def test_source_reports_actual_configuration_authority(monkeypatch: pytest.MonkeyPatch) -> None:
+    service.initialize_definitions()
+    monkeypatch.setattr(service, '_overrides_raw', {})
+    monkeypatch.setattr(service, '_env_override_keys', set())
+    assert service.get_setting_source('CONNECT_BUTTON_MODE') == 'default'
+
+    monkeypatch.setattr(service, '_env_override_keys', {'CONNECT_BUTTON_MODE'})
+    assert service.get_setting_source('CONNECT_BUTTON_MODE') == 'environment'
+
+    monkeypatch.setattr(service, '_overrides_raw', {'CONNECT_BUTTON_MODE': 'miniapp_custom'})
+    assert service.get_setting_source('CONNECT_BUTTON_MODE') == 'database'
