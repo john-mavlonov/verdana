@@ -86,6 +86,7 @@ class SettingDefinition(BaseModel):
     current: Any = Field(default=None)
     original: Any = Field(default=None)
     has_override: bool
+    source: str = Field(default='default', description='database, environment, or default')
     read_only: bool = Field(default=False)
     # True when the value is a secret (token/secret/password/key). The current/original
     # fields are masked for such keys; the frontend should render a secret input and
@@ -204,6 +205,7 @@ def _serialize_definition(definition, include_choices: bool = True, language: st
         current=current,
         original=original,
         has_override=has_override,
+        source=bot_configuration_service.get_setting_source(definition.key),
         read_only=bot_configuration_service.is_read_only(definition.key),
         is_secret=is_secret,
         env_locked=bot_configuration_service.is_env_locked(definition.key),
