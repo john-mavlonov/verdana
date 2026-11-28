@@ -2506,8 +2506,12 @@ class BotConfigurationService:
 
     @classmethod
     async def reload(cls) -> None:
-        """Reload live settings, restoring defaults for removed database overrides."""
-        await cls.refresh_runtime_from_database()
+        """Preserve full initialization side-effects while restoring removed overrides."""
+        previous_keys = set(cls._overrides_raw)
+        cls._overrides_raw.clear()
+        for key in previous_keys:
+            cls._apply_to_settings(key, cls.get_original_value(key))
+        await cls.initialize()
 
     @classmethod
     async def refresh_runtime_from_database(cls) -> None:
