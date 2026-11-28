@@ -65,6 +65,16 @@ export function SettingRow({
                 {t('admin.settings.modified')}
               </span>
             )}
+            <span
+              className="rounded-full bg-dark-700/70 px-2 py-0.5 text-xs font-medium text-dark-300"
+              title="Фактический источник значения"
+            >
+              {setting.source === 'database'
+                ? 'PostgreSQL'
+                : setting.source === 'environment'
+                  ? '.env'
+                  : 'По умолчанию'}
+            </span>
             {setting.read_only && (
               <span className="flex items-center gap-1 rounded-full bg-dark-600/50 px-2 py-0.5 text-xs font-medium text-dark-400">
                 <LockIcon />
