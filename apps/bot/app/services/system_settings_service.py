@@ -2,9 +2,9 @@ import hashlib
 import json
 import os
 import re
-from urllib.parse import urlsplit
 from dataclasses import dataclass
 from typing import Any, ClassVar, Optional, Union, get_args, get_origin
+from urllib.parse import urlsplit
 
 import structlog
 from sqlalchemy import select
