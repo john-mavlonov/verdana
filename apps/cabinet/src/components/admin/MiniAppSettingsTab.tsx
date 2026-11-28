@@ -88,7 +88,7 @@ const SECTIONS: { title: string; caption: string; keys: string[] }[] = [
 ];
 
 export function MiniAppSettingsTab({ settings, isFavorite, toggleFavorite }: MiniAppSettingsTabProps) {
-  const { t, i18n } = useTranslation();
+  const { i18n } = useTranslation();
   const client = useQueryClient();
   const [error, setError] = useState<string | null>(null);
   const statuses = evaluateMiniAppSettings(settings);
