@@ -45,6 +45,8 @@ export interface SettingDefinition {
   current: unknown;
   original: unknown;
   has_override: boolean;
+  /** Effective configuration authority, not merely whether a database row exists. */
+  source?: 'database' | 'environment' | 'default';
   read_only: boolean;
   // Secret-bearing key (token/secret/password/key). `current`/`original` come back masked
   // (••••••••); the UI renders a password input and only sends a value when actually changed.
