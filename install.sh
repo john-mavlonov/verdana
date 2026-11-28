@@ -82,6 +82,9 @@ VERDANA INSTALLER
 
 Запускайте из корня существующего Git-клона. Скрипт сохраняет .env и Docker volumes,
 делает резервную копию PostgreSQL перед обновлением и проверяет готовность сервисов.
+Локальные правки отслеживаемых файлов автоматически сохраняются в Git stash;
+конфликтующие с обновлением новые файлы архивируются вне репозитория.
+Существующий контейнер PostgreSQL не пересоздаётся автоматически.
 Подробный вывод команд скрыт; при ошибке выводятся её точная причина и диагностические детали.
 EOF
 }
@@ -244,20 +247,54 @@ if [[ "$ACTION" == "update" ]]; then
   [[ -n "$CURRENT_BRANCH" ]] || fail "Git находится в detached HEAD. Переключитесь на ветку $BRANCH."
   [[ "$CURRENT_BRANCH" == "$BRANCH" ]] || fail "Активна ветка '$CURRENT_BRANCH', а запрос обновления предназначен для '$BRANCH'."
 
-  LOCAL_CHANGES="$( { git diff --name-only; git diff --cached --name-only; } | sort -u )"
-  if [[ -n "$LOCAL_CHANGES" ]]; then
-    report_error 'Обновление остановлено: найдены локальные изменения в отслеживаемых файлах.'
-    printf '%s\n' "$LOCAL_CHANGES" >&2
-    fail 'Файлы оставлены без изменений. Сохраните или отдельно скопируйте их, затем повторите запуск.'
-  fi
-
   if [[ "${VERDANA_INSTALL_REEXEC_AFTER_PULL:-0}" == "1" ]]; then
     unset VERDANA_INSTALL_REEXEC_AFTER_PULL
   else
     UPDATE_COMMIT_BEFORE="$(git rev-parse --short HEAD)"
     backup_database
     INSTALLER_HASH_BEFORE="$(git hash-object "$ROOT_DIR/install.sh")"
+
     run_silent_step "Получение изменений из origin/$BRANCH" git fetch origin "$BRANCH"
+
+    # Never discard local edits during a deployment. Leave them in Git stash:
+    # applying old code on top of a new release is not safe for unattended updates.
+    LOCAL_CHANGES="$( { git diff --name-only; git diff --cached --name-only; } | sort -u )"
+    if [[ -n "$LOCAL_CHANGES" ]]; then
+      STASH_LABEL="verdana-install-auto-$(date -u +%Y%m%dT%H%M%SZ)"
+      run_silent_step "Сохранение локальных правок в Git stash" git stash push -m "$STASH_LABEL"
+      report_warning "Локальные изменения сохранены в Git stash ($STASH_LABEL), не применяются поверх обновления."
+    fi
+
+    # An untracked file may become tracked by the new release. Preserve it in
+    # a private directory outside the clone before fast-forwarding.
+    UNTRACKED_BACKUP_DIR=""
+    BACKUP_ROOT="${BACKUP_DIR:-$HOME/verdana-backups}"
+    while IFS= read -r -d '' LOCAL_FILE; do
+      CONFLICT_PATH="$LOCAL_FILE"
+      while [[ "$CONFLICT_PATH" == */* ]]; do
+        if git cat-file -e "origin/$BRANCH:$CONFLICT_PATH" 2>/dev/null; then
+          break
+        fi
+        CONFLICT_PATH="${CONFLICT_PATH%/*}"
+      done
+      if ! git cat-file -e "origin/$BRANCH:$LOCAL_FILE" 2>/dev/null &&
+         ! git cat-file -e "origin/$BRANCH:$CONFLICT_PATH" 2>/dev/null; then
+        continue
+      fi
+      if [[ -z "$UNTRACKED_BACKUP_DIR" ]]; then
+        UNTRACKED_BACKUP_DIR="$BACKUP_ROOT/git-untracked-$(date -u +%Y%m%dT%H%M%SZ)-$$"
+        mkdir -p "$UNTRACKED_BACKUP_DIR"
+        chmod 700 "$UNTRACKED_BACKUP_DIR"
+      fi
+      mkdir -p "$UNTRACKED_BACKUP_DIR/$(dirname -- "$LOCAL_FILE")"
+      mv -- "$ROOT_DIR/$LOCAL_FILE" "$UNTRACKED_BACKUP_DIR/$LOCAL_FILE" ||
+        fail "Не удалось безопасно сохранить конфликтующий файл: $LOCAL_FILE"
+    done < <(git ls-files --others --exclude-standard -z)
+
+    if [[ -n "$UNTRACKED_BACKUP_DIR" ]]; then
+      report_warning "Конфликтующие новые файлы сохранены: $UNTRACKED_BACKUP_DIR"
+    fi
+
     run_silent_step "Обновление проекта fast-forward" git pull --ff-only origin "$BRANCH"
     UPDATE_COMMIT_AFTER="$(git rev-parse --short HEAD)"
     INSTALLER_HASH_AFTER="$(git hash-object "$ROOT_DIR/install.sh")"
@@ -439,7 +476,10 @@ if [[ "$ACTION" != "update" ]]; then
 fi
 prepare_writable_bind_mounts
 "${DOCKER[@]}" compose config --quiet
-"${DOCKER[@]}" compose up -d --build --remove-orphans
+# PostgreSQL and Redis keep their named volumes and existing containers.
+# Never recreate a running database container as a side effect of bot updates.
+run_silent_step 'Проверка/запуск существующих PostgreSQL и Redis' "${DOCKER[@]}" compose up -d --no-recreate postgres redis
+run_silent_step 'Обновление бота и кабинета без пересоздания базы' "${DOCKER[@]}" compose up -d --build --no-deps bot cabinet
 wait_for_services
 
 printf '\nУстановка/обновление завершено.\n'
