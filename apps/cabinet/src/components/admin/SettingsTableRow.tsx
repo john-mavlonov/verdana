@@ -88,11 +88,16 @@ export function SettingsTableRow({
               </span>
             )}
 
-            {setting.has_override && !locked && (
-              <span className="rounded-full bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-medium leading-none text-sky-400">
-                {t('admin.settings.badgeDb')}
-              </span>
-            )}
+            <span
+              className="rounded-full bg-dark-700/70 px-1.5 py-0.5 text-[10px] font-medium leading-none text-dark-300"
+              title="Фактический источник значения"
+            >
+              {setting.source === 'database'
+                ? 'PostgreSQL'
+                : setting.source === 'environment'
+                  ? '.env'
+                  : 'По умолчанию'}
+            </span>
 
             {setting.env_locked && (
               <span
