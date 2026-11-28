@@ -7,6 +7,7 @@ describe('findSettingsSection', () => {
   it('принимает подпункт дерева и особый пункт, отбрасывает неизвестное', () => {
     expect(findSettingsSection('sys_reachability')).toBe('sys_reachability');
     expect(findSettingsSection('branding')).toBe('branding');
+    expect(findSettingsSection('miniapp')).toBe('miniapp');
     expect(findSettingsSection('teapot')).toBeNull();
     expect(findSettingsSection(null)).toBeNull();
   });
