@@ -168,6 +168,8 @@ export function VideoBackgroundRenderer() {
       '--video-contrast-action-bg',
       '--video-contrast-action-text',
       '--video-contrast-card-bg',
+      '--video-contrast-badge-bg',
+      '--video-contrast-badge-text',
     ];
     if (!contrastActive) {
       root.removeAttribute('data-video-contrast');
@@ -180,6 +182,8 @@ export function VideoBackgroundRenderer() {
       data?.contrast_action_bg || '#32151F',
       data?.contrast_action_text || '#FFF4F6',
       data?.contrast_card_bg || '#231117',
+      data?.contrast_badge_bg || '#FFE4A3',
+      data?.contrast_badge_text || '#352400',
     ];
     keys.forEach((key, index) => root.style.setProperty(key, palette[index]));
     root.setAttribute('data-video-contrast', 'on');
@@ -194,6 +198,8 @@ export function VideoBackgroundRenderer() {
     data?.contrast_action_bg,
     data?.contrast_action_text,
     data?.contrast_card_bg,
+    data?.contrast_badge_bg,
+    data?.contrast_badge_text,
   ]);
 
   if (!data?.has_video || !src) return null;
