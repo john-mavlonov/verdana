@@ -3,7 +3,6 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import type { SettingDefinition } from '../../api/adminSettings';
 import { SettingHelpTooltip } from './SettingHelpTooltip';
-import { TooltipProvider } from '../primitives/Tooltip';
 
 afterEach(cleanup);
 
@@ -15,37 +14,39 @@ vi.mock('react-i18next', () => ({
 }));
 
 const setting: SettingDefinition = {
-  key: 'SUPPORT_MENU_ENABLED',
-  name: 'Support Menu Enabled',
-  category: { key: 'SUPPORT', label: 'Support' },
-  type: 'bool',
+  key: 'MAIN_MENU_MODE',
+  name: 'Main Menu Mode',
+  category: { key: 'INTERFACE', label: 'Interface' },
+  type: 'str',
   is_optional: false,
-  current: true,
-  original: false,
+  current: 'default',
+  original: 'default',
   has_override: false,
   read_only: false,
   env_locked: false,
-  choices: [],
+  choices: [
+    { label: 'Обычное меню', value: 'default', description: 'Сообщение с кнопками' },
+    { label: 'Кабинет', value: 'cabinet', description: 'Переход в Mini App' },
+  ],
   hint: {
-    description: 'Shows or hides the support menu.',
-    format: 'Boolean value.',
-    example: 'true',
-    warning: 'Use a supported value.',
+    description: 'Определяет, что увидит пользователь после команды /start.',
+    format: 'default или cabinet',
+    example: 'cabinet',
+    warning: 'Сначала настройте ссылку Mini App.',
+    dependencies: 'MINIAPP_CUSTOM_URL',
   },
 };
 
-test('opens accessible setting help with details and examples', async () => {
-  render(
-    <TooltipProvider>
-      <SettingHelpTooltip setting={setting} displayName="Support menu" />
-    </TooltipProvider>,
-  );
+test('opens accessible help on tap/click without requiring hover', async () => {
+  render(<SettingHelpTooltip setting={setting} displayName="Режим меню" />);
 
-  const trigger = screen.getByRole('button', { name: 'Help for Support menu' });
-  fireEvent.focus(trigger);
+  const trigger = screen.getByRole('button', { name: 'Help for Режим меню' });
+  expect(trigger.getAttribute('aria-expanded')).toBe('false');
 
-  expect(await screen.findByText('Shows or hides the support menu.')).toBeTruthy();
-  expect(screen.getByText('Boolean value.')).toBeTruthy();
-  expect(screen.getByText('true')).toBeTruthy();
-  expect(screen.getByText('Use a supported value.')).toBeTruthy();
+  fireEvent.click(trigger);
+
+  expect(await screen.findByRole('dialog')).toBeTruthy();
+  expect(screen.getByText('default или cabinet')).toBeTruthy();
+  expect(screen.getByText('Переход в Mini App')).toBeTruthy();
+  expect(screen.getByText(/Официальная документация/)).toBeTruthy();
 });
