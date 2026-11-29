@@ -12,7 +12,7 @@ export function getGlassColors(isDark: boolean) {
     // Glass surfaces use the operator's configured surface color. Fixed white
     // left the UI permanently pale even when a different lightSurface was chosen.
     cardBg: isDark
-      ? 'linear-gradient(145deg, rgba(var(--color-dark-800), 0.90) 0%, rgba(var(--color-dark-800), 0.82) 100%)'
+      ? 'linear-gradient(145deg, rgba(var(--color-dark-800), 0.55) 0%, rgba(var(--color-dark-800), 0.35) 100%)'
       : 'linear-gradient(145deg, rgba(var(--color-champagne-50), 0.97) 0%, rgba(var(--color-champagne-50), 0.92) 100%)',
     cardBorder: isDark
       ? 'rgba(var(--color-dark-600), 0.35)'
