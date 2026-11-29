@@ -29,7 +29,7 @@ from app.database.models import SystemSetting
 from app.localization.loader import DEFAULT_LANGUAGE
 from app.localization.texts import get_texts
 from app.services.settings_change_bus import register_changed_setting
-from app.services.operator_setting_help import get_operator_help
+from app.services.operator_setting_help import get_general_setting_explanation, get_operator_help
 from app.services.settings_documentation import get_setting_documentation
 from app.services.web_api_token_service import ensure_default_web_api_token
 
@@ -1855,11 +1855,11 @@ class BotConfigurationService:
 
         category_label = cls.get_category_label(definition.category_key, language)
         default_description = (
-            cls._metadata_text(
-                'SETTINGS_HINT_DEFAULT_DESCRIPTION', 'Настройка категории «{category}».', language
+            get_general_setting_explanation(key, definition.display_name, category_label)
+            if language is None or normalize_settings_language(language) == 'ru'
+            else cls._metadata_text(
+                'SETTINGS_HINT_DEFAULT_DESCRIPTION', 'Setting in category «{category}».', language
             ).format(category=category_label)
-            if language is not None
-            else f'Параметр <b>{definition.display_name}</b> управляет категорией «{definition.category_label}».'
         )
 
         base_description = hints.get('description') or default_description
