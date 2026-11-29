@@ -369,7 +369,16 @@ class VideoBackgroundUpdate(BaseModel):
     contrast_badge_bg: str | None = None
     contrast_badge_text: str | None = None
 
-    @field_validator('overlay_color', 'contrast_text', 'contrast_muted', 'contrast_action_bg', 'contrast_action_text', 'contrast_card_bg', 'contrast_badge_bg', 'contrast_badge_text')
+    @field_validator(
+        'overlay_color',
+        'contrast_text',
+        'contrast_muted',
+        'contrast_action_bg',
+        'contrast_action_text',
+        'contrast_card_bg',
+        'contrast_badge_bg',
+        'contrast_badge_text',
+    )
     @classmethod
     def validate_overlay_color(cls, value: str | None) -> str | None:
         if value is not None and not re.fullmatch(r'#[0-9a-fA-F]{6}', value):
