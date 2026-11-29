@@ -352,7 +352,8 @@ export default function Subscription() {
           isTariffsMode={isTariffsMode}
           canBuyPlans={canBuyPlans}
           canSwitchTariff={purchaseOptions?.sales_mode === 'tariffs'
-            ? (purchaseOptions.tariff_switch_upgrade_enabled !== false ||
+            ? purchaseOptions.subscription_on_free_tariff !== true &&
+              (purchaseOptions.tariff_switch_upgrade_enabled !== false ||
                purchaseOptions.tariff_switch_downgrade_enabled !== false) &&
               purchaseOptions.tariffs.some((tariff) =>
                 tariff.is_available && !tariff.is_purchased && tariff.id !== subscription?.tariff_id)
