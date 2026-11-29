@@ -147,7 +147,7 @@ export function MessageMediaGrid({
                 className="max-h-64 max-w-full rounded-lg"
                 preload="metadata"
               />
-              {item.caption && <p className="mt-1 text-xs text-dark-400">{item.caption}</p>}
+              {item.caption && <p className="video-readable-ticket-meta mt-1 text-xs text-dark-400">{item.caption}</p>}
             </div>
           );
         }
