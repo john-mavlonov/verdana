@@ -32,7 +32,7 @@ function SubscriptionPageHeader({ subtitle }: { subtitle: ReactNode }) {
         <h1 className="video-readable-heading text-2xl font-bold text-dark-50 sm:text-3xl">
           {t('subscription.title', 'Подписка')}
         </h1>
-        <p className="video-readable-muted mt-1 text-sm text-dark-200">{subtitle}</p>
+        <p className="video-readable-muted mt-1 text-sm text-dark-00">{subtitle}</p>
       </div>
     </header>
   );
