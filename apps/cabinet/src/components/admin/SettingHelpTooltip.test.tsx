@@ -45,7 +45,13 @@ test('opens accessible help on tap/click without requiring hover', async () => {
 
   fireEvent.click(trigger);
 
-  expect(await screen.findByRole('dialog')).toBeTruthy();
+  const dialog = await screen.findByRole('dialog');
+  expect(dialog).toBeTruthy();
+  // Mobile presentation is a bottom sheet with a viewport-safe scroll area,
+  // not a hover-only desktop tooltip.
+  expect(dialog.className).toContain('!bottom-0');
+  expect(dialog.className).toContain('!overscroll-contain');
+  expect(dialog.className).toContain('!max-h-[calc(100dvh_-_env(safe-area-inset-top)_-_8px)]');
   expect(screen.getByText('default или cabinet')).toBeTruthy();
   expect(screen.getByText('Переход в Mini App')).toBeTruthy();
   expect(screen.getByText(/Официальная документация/)).toBeTruthy();
