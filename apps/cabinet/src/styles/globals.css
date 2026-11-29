@@ -1858,3 +1858,13 @@ html[data-video-contrast="on"] .video-readable-ticket-surface .video-readable-ti
   color: var(--video-contrast-muted) !important;
 }
 
+
+html[data-video-contrast="on"] .video-brand-logo {
+  background-color: var(--video-contrast-card-bg) !important;
+  border: 1px solid var(--video-contrast-muted);
+}
+
+html[data-video-contrast="on"] .video-brand-name {
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+
