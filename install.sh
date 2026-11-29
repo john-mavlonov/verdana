@@ -135,9 +135,12 @@ else
 fi
 
 backup_database() {
-  local backup_dir backup_file log_file exit_code
+  local running_services backup_dir backup_file log_file exit_code
 
-  if ! "${DOCKER[@]}" compose ps --status running --services 2>/dev/null | awk '$1 == "postgres" { found = 1 } END { exit !found }'; then
+  if ! running_services="$("${DOCKER[@]}" compose ps --status running --services)"; then
+    fail 'Не удалось проверить состояние PostgreSQL. Развёртывание остановлено перед резервным копированием.'
+  fi
+  if ! awk '$1 == "postgres" { found = 1 } END { exit !found }' <<< "$running_services"; then
     report_info 'PostgreSQL ещё не запущен; резервная копия перед первым запуском не требуется.'
     return
   fi
@@ -248,6 +251,12 @@ wait_for_services() {
   fail 'Развёртывание не подтверждено; проверьте ошибки сервисов выше.'
 }
 
+# On a first install, Compose needs the generated .env before it can list services.
+BACKUP_AFTER_ENV=0
+if [[ "$ACTION" == "install" || ! -f "$ROOT_DIR/.env" ]]; then
+  BACKUP_AFTER_ENV=1
+fi
+
 if [[ "$ACTION" == "update" ]]; then
   CURRENT_BRANCH="$(git branch --show-current)"
   [[ -n "$CURRENT_BRANCH" ]] || fail "Git находится в detached HEAD. Переключитесь на ветку $BRANCH."
@@ -257,7 +266,9 @@ if [[ "$ACTION" == "update" ]]; then
     unset VERDANA_INSTALL_REEXEC_AFTER_PULL
   else
     UPDATE_COMMIT_BEFORE="$(git rev-parse --short HEAD)"
-    backup_database
+    if [[ "$BACKUP_AFTER_ENV" == "0" ]]; then
+      backup_database
+    fi
     INSTALLER_HASH_BEFORE="$(git hash-object "$ROOT_DIR/install.sh")"
 
     run_silent_step "Получение изменений из origin/$BRANCH" git fetch origin "$BRANCH"
@@ -480,7 +491,7 @@ else:
     print("Проверка .env пройдена; существующие настройки сохранены.")
 PY
 
-if [[ "$ACTION" != "update" ]]; then
+if [[ "$BACKUP_AFTER_ENV" == "1" ]]; then
   backup_database
 fi
 prepare_writable_bind_mounts

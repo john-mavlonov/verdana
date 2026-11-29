@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.database.crud.server_squad import get_server_squad_by_uuid
 from app.database.crud.subscription import (
+    TrialSubscriptionAlreadyExistsError,
     create_paid_subscription,
     create_trial_subscription,
     decrement_subscription_server_counts,
@@ -34,7 +35,7 @@ from app.database.crud.subscription import (
 )
 from app.database.crud.tariff import get_tariff_by_id, get_tariffs_for_user
 from app.database.crud.transaction import create_transaction, emit_transaction_side_effects
-from app.database.crud.user import add_user_balance, get_user_by_id, subtract_user_balance
+from app.database.crud.user import add_user_balance, get_user_by_id, lock_user_for_update, subtract_user_balance
 from app.database.database import AsyncSessionLocal
 from app.database.models import PaymentMethod, Subscription, Tariff, Transaction, TransactionType, User
 from app.localization.texts import get_texts
@@ -2185,7 +2186,7 @@ async def activate_trial(
     db: AsyncSession = Depends(get_cabinet_db),
 ):
     """Activate trial subscription."""
-    await db.refresh(user, ['subscriptions'])
+    user = await lock_user_for_update(db, user)
 
     # Проверяем, отключён ли триал для этого типа пользователя
     if settings.is_trial_disabled_for_user(getattr(user, 'auth_type', 'telegram')):
@@ -2216,61 +2217,6 @@ async def activate_trial(
         await validate_trial_checkout_squads(db)
     except CheckoutSquadsUnavailableError as error:
         raise HTTPException(status_code=409, detail={'code': error.code, 'message': error.message}) from error
-
-    # Check if trial requires payment
-    requires_payment = bool(settings.TRIAL_PAYMENT_ENABLED)
-    if requires_payment:
-        from app.database.crud.user import subtract_user_balance
-
-        price_kopeks = settings.TRIAL_ACTIVATION_PRICE
-        if price_kopeks > 0 and user.balance_kopeks < price_kopeks:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f'Insufficient balance. Need {price_kopeks / 100:.2f} RUB',
-            )
-        trial_description = 'Активация триальной подписки'
-        success = await subtract_user_balance(
-            db,
-            user,
-            price_kopeks,
-            trial_description,
-            mark_as_paid_subscription=True,
-        )
-        if not success:
-            raise HTTPException(
-                status_code=status.HTTP_402_PAYMENT_REQUIRED,
-                detail='Failed to charge trial activation fee',
-            )
-
-        # Persist the request-body CID BEFORE create_transaction. The
-        # SUBSCRIPTION_PAYMENT below fires the purchase event centrally
-        # (background fire_purchase_bg reads the CID from the DB), so the CID
-        # must be stored and committed first or the fire races it and no-ops
-        # (#558449). store_cid_and_fire_trial below still handles the separate
-        # 'trial-add' event.
-        cabinet_cid = request.yandex_cid if request is not None else None
-        try:
-            from app.services import yandex_offline_conv_service as yandex_conv
-
-            await yandex_conv.store_cid_only(user.id, cabinet_cid)
-        except Exception as yconv_err:
-            logger.debug(
-                'yandex_conv CID persist (pre-transaction) failed (non-fatal)',
-                user_id=user.id,
-                error=str(yconv_err),
-            )
-
-        # Создаём транзакцию для учёта списания за триал
-        await create_transaction(
-            db,
-            user_id=user.id,
-            type=TransactionType.SUBSCRIPTION_PAYMENT,
-            amount_kopeks=price_kopeks,
-            description=trial_description,
-            payment_method=PaymentMethod.BALANCE,
-        )
-
-        logger.info('User paid kopeks for trial activation', user_id=user.id, price_kopeks=price_kopeks)
 
     # Get trial parameters from tariff if configured (same logic as bot handler)
     trial_duration = settings.TRIAL_DURATION_DAYS
@@ -2322,16 +2268,71 @@ async def activate_trial(
         trial_squad_uuid = await get_random_trial_squad_uuid(db)
         trial_squads = [trial_squad_uuid] if trial_squad_uuid else []
 
-    # Create trial subscription
-    subscription = await create_trial_subscription(
-        db=db,
-        user_id=user.id,
-        duration_days=trial_duration,
-        traffic_limit_gb=trial_traffic_limit,
-        device_limit=trial_device_limit,
-        connected_squads=trial_squads or None,
-        tariff_id=tariff_id_for_trial,
-    )
+    requires_payment = bool(settings.TRIAL_PAYMENT_ENABLED)
+    price_kopeks = settings.TRIAL_ACTIVATION_PRICE
+    trial_description = 'Активация триальной подписки'
+    transaction = None
+    try:
+        if requires_payment:
+            if price_kopeks > 0 and user.balance_kopeks < price_kopeks:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f'Insufficient balance. Need {price_kopeks / 100:.2f} RUB',
+                )
+            success = await subtract_user_balance(
+                db, user, price_kopeks, trial_description, mark_as_paid_subscription=True, commit=False
+            )
+            if not success:
+                raise HTTPException(
+                    status_code=status.HTTP_402_PAYMENT_REQUIRED,
+                    detail='Failed to charge trial activation fee',
+                )
+            transaction = await create_transaction(
+                db,
+                user_id=user.id,
+                type=TransactionType.SUBSCRIPTION_PAYMENT,
+                amount_kopeks=price_kopeks,
+                description=trial_description,
+                payment_method=PaymentMethod.BALANCE,
+                commit=False,
+            )
+
+        subscription = await create_trial_subscription(
+            db=db,
+            user_id=user.id,
+            duration_days=trial_duration,
+            traffic_limit_gb=trial_traffic_limit,
+            device_limit=trial_device_limit,
+            connected_squads=trial_squads or None,
+            tariff_id=tariff_id_for_trial,
+            commit=False,
+        )
+        await db.commit()
+    except TrialSubscriptionAlreadyExistsError as exc:
+        await db.rollback()
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail='Trial already used') from exc
+    except Exception:
+        await db.rollback()
+        raise
+
+    cabinet_cid = request.yandex_cid if request is not None else None
+    if transaction is not None:
+        # The purchase event reads the CID from a separate session.
+        try:
+            from app.services import yandex_offline_conv_service as yandex_conv
+
+            await yandex_conv.store_cid_only(user.id, cabinet_cid)
+        except Exception as yconv_err:
+            logger.debug('yandex_conv CID persist failed (non-fatal)', user_id=user.id, error=str(yconv_err))
+        await emit_transaction_side_effects(
+            db,
+            transaction,
+            amount_kopeks=price_kopeks,
+            user_id=user.id,
+            type=TransactionType.SUBSCRIPTION_PAYMENT,
+            payment_method=PaymentMethod.BALANCE,
+            description=trial_description,
+        )
 
     logger.info('Trial subscription activated for user', user_id=user.id)
 
@@ -2385,17 +2386,10 @@ async def activate_trial(
     except Exception as e:
         logger.error('Failed to send trial activation notification', error=e)
 
-    # Yandex.Metrika offline conversion — sibling to #558449. Fire two events
-    # when applicable: the regular 'trial-add' for every trial activation,
-    # plus 'purchase' if TRIAL_PAYMENT_ENABLED and money was actually charged.
-    cabinet_cid = request.yandex_cid if request is not None else None
+    # The purchase event is emitted centrally after the payment commits.
     try:
         from app.services import yandex_offline_conv_service as yandex_conv
 
-        # 'trial-add' event still fires here. The paid-trial 'purchase' event is
-        # NOT fired here anymore: when a trial activation fee is charged it
-        # creates a SUBSCRIPTION_PAYMENT transaction, which fires the purchase
-        # event centrally from create_transaction (avoids double-fire).
         await yandex_conv.store_cid_and_fire_trial(user.id, cabinet_cid)
     except Exception as yconv_err:
         logger.debug(

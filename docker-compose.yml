@@ -82,7 +82,7 @@ services:
       - ./apps/bot/uploads:/app/uploads:rw
       - ./apps/bot/vpn_logo.png:/app/vpn_logo.png:ro
     ports:
-      - "${WEB_API_BIND:-127.0.0.1}:${WEB_API_PORT:-8080}:${WEB_API_PORT:-8080}"
+      - "${WEB_API_BIND:-127.0.0.1}:${WEB_API_PORT:-8080}:8080"
     networks:
       - app_network
       - remnawave_network

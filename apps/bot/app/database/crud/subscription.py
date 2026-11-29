@@ -42,6 +42,10 @@ _ALIVE_SUBSCRIPTION_STATUSES_TUPLE: tuple[str, ...] = tuple(ALIVE_SUBSCRIPTION_S
 UQ_TRIAL_CONSTRAINT = 'uq_subscriptions_user_tariff_active'
 
 
+class TrialSubscriptionAlreadyExistsError(Exception):
+    """An active subscription already exists for this trial activation."""
+
+
 def _is_trial_unique_violation(exc: IntegrityError) -> bool:
     """Проверяет, вызвана ли IntegrityError конфликтом по нашему constraint.
 
@@ -216,12 +220,16 @@ async def create_trial_subscription(
     squad_uuid: str = None,
     connected_squads: list[str] = None,
     tariff_id: int | None = None,
+    *,
+    commit: bool = True,
 ) -> Subscription:
     """Создает триальную подписку.
 
     Args:
         connected_squads: Список UUID сквадов (если указан, squad_uuid игнорируется)
         tariff_id: ID тарифа (для режима тарифов)
+        commit: При False вызывающий код управляет транзакцией; конфликт
+            с активной подпиской прерывает её вместо повторной выдачи.
     """
     duration_days = duration_days or settings.TRIAL_DURATION_DAYS
     # 0 ГБ — это осознанный БЕЗЛИМИТ (валидное значение), поэтому отличаем
@@ -279,7 +287,10 @@ async def create_trial_subscription(
         existing.tariff_id = tariff_id
         if not existing.remnawave_short_id:
             existing.remnawave_short_id = await generate_unique_short_id(db)
-        await db.commit()
+        if commit:
+            await db.commit()
+        else:
+            await db.flush()
         await db.refresh(existing)
         logger.info(
             '🎁 Обновлена PENDING триальная подписка для пользователя', existing_id=existing.id, user_id=user_id
@@ -296,6 +307,8 @@ async def create_trial_subscription(
     # в этом случае нужно создать новый триал, а не вернуть устаревшую запись.
     # PENDING уже обработан блоком выше и сюда не доходит.
     if existing and existing.status in ALIVE_SUBSCRIPTION_STATUSES:
+        if not commit:
+            raise TrialSubscriptionAlreadyExistsError
         logger.info(
             '🎁 Живая подписка для пользователя уже существует — возвращаем её без INSERT',
             existing_id=existing.id,
@@ -324,8 +337,15 @@ async def create_trial_subscription(
 
     db.add(subscription)
     try:
-        await db.commit()
+        if commit:
+            await db.commit()
+        else:
+            await db.flush()
     except IntegrityError as exc:
+        if not commit:
+            if _is_trial_unique_violation(exc):
+                raise TrialSubscriptionAlreadyExistsError from exc
+            raise
         # Всегда откатываем транзакцию и убираем объект из сессии — независимо от
         # причины ошибки, сессию нельзя оставлять в broken-состоянии.
         await db.rollback()
@@ -370,6 +390,8 @@ async def create_trial_subscription(
             else:
                 logger.warning('⚠️ Не удалось найти серверы для обновления счетчика (сквады)', final_squads=final_squads)
         except Exception as error:
+            if not commit:
+                raise
             logger.error(
                 '⚠️ Ошибка обновления счетчика пользователей для триальных сквадов',
                 final_squads=final_squads,

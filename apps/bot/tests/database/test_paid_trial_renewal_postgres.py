@@ -170,6 +170,47 @@ async def test_trial_activation_then_tariff_purchase(postgres_database, monkeypa
         assert owner.balance_kopeks == 9000 - (1000 if paid_trial else 0)
 
 
+async def test_paid_trial_creation_failure_leaves_balance_and_eligibility_intact(postgres_database, monkeypatch):
+    from app.cabinet.routes.subscription_modules import purchase
+
+    monkeypatch.setattr(settings, 'TRIAL_PAYMENT_ENABLED', True)
+    monkeypatch.setattr(settings, 'TRIAL_ACTIVATION_PRICE', 1000)
+    monkeypatch.setattr(settings, 'ADMIN_NOTIFICATIONS_ENABLED', False)
+    monkeypatch.setattr(purchase, 'SubscriptionService', lambda: SimpleNamespace(is_configured=False))
+    payment_events = AsyncMock()
+    monkeypatch.setattr(purchase, 'emit_transaction_side_effects', payment_events)
+    create_trial = purchase.create_trial_subscription
+
+    async def fail_after_creating_trial(**kwargs):
+        await create_trial(**kwargs)
+        raise RuntimeError('trial creation failed')
+
+    async with postgres_sessions(postgres_database, list(Base.metadata.sorted_tables)) as (db, observer):
+        user = User(id=1, telegram_id=1, language='ru', status='active', balance_kopeks=5000)
+        db.add(user)
+        await db.commit()
+
+        monkeypatch.setattr(purchase, 'create_trial_subscription', fail_after_creating_trial)
+        with pytest.raises(RuntimeError, match='trial creation failed'):
+            await purchase.activate_trial(user=user, db=db)
+
+        saved = await observer.get(User, 1)
+        assert saved.balance_kopeks == 5000
+        assert saved.has_had_paid_subscription is False
+        assert await observer.scalar(select(Subscription)) is None
+        assert await observer.scalar(select(Transaction)) is None
+        payment_events.assert_not_awaited()
+
+        monkeypatch.setattr(purchase, 'create_trial_subscription', create_trial)
+        await purchase.activate_trial(user=await db.get(User, 1), db=db)
+        await observer.refresh(saved)
+        assert saved.balance_kopeks == 4000
+        assert saved.has_had_paid_subscription is True
+        assert (await observer.scalar(select(Subscription))).is_trial is True
+        assert (await observer.scalar(select(Transaction))).amount_kopeks == -1000
+        payment_events.assert_awaited_once()
+
+
 async def test_expired_same_tariff_revival_applies_conversion_defaults(postgres_database, monkeypatch):
     from app.database.crud.subscription import create_paid_subscription
 
