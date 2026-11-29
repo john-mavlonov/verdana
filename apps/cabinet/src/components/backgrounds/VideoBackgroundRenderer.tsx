@@ -162,7 +162,9 @@ export function VideoBackgroundRenderer() {
 
   useEffect(() => {
     const root = document.documentElement;
-    const keys = [
+    // Remove legacy overrides from older versions. Theme values now always
+    // come from the standard editor, including when visibility is enabled.
+    const obsolete = [
       '--video-contrast-text',
       '--video-contrast-muted',
       '--video-contrast-action-bg',
@@ -171,36 +173,11 @@ export function VideoBackgroundRenderer() {
       '--video-contrast-badge-bg',
       '--video-contrast-badge-text',
     ];
-    if (!contrastActive) {
-      root.removeAttribute('data-video-contrast');
-      keys.forEach((key) => root.style.removeProperty(key));
-      return;
-    }
-    const palette = [
-      data?.contrast_text || '#FFF4F6',
-      data?.contrast_muted || '#E2C7CD',
-      data?.contrast_action_bg || '#32151F',
-      data?.contrast_action_text || '#FFF4F6',
-      data?.contrast_card_bg || '#231117',
-      data?.contrast_badge_bg || '#FFE4A3',
-      data?.contrast_badge_text || '#352400',
-    ];
-    keys.forEach((key, index) => root.style.setProperty(key, palette[index]));
-    root.setAttribute('data-video-contrast', 'on');
-    return () => {
-      root.removeAttribute('data-video-contrast');
-      keys.forEach((key) => root.style.removeProperty(key));
-    };
-  }, [
-    contrastActive,
-    data?.contrast_text,
-    data?.contrast_muted,
-    data?.contrast_action_bg,
-    data?.contrast_action_text,
-    data?.contrast_card_bg,
-    data?.contrast_badge_bg,
-    data?.contrast_badge_text,
-  ]);
+    obsolete.forEach((key) => root.style.removeProperty(key));
+    if (contrastActive) root.setAttribute('data-video-contrast', 'on');
+    else root.removeAttribute('data-video-contrast');
+    return () => root.removeAttribute('data-video-contrast');
+  }, [contrastActive]);
 
   if (!data?.has_video || !src) return null;
 
