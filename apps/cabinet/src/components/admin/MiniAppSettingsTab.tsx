@@ -96,6 +96,7 @@ const SECTIONS: { title: string; caption: string; keys: string[] }[] = [
       'MINIAPP_SERVICE_DESCRIPTION_RU',
       'MINIAPP_SERVICE_DESCRIPTION_EN',
       'CABINET_ENABLED',
+      'CABINET_URL',
     ],
   },
 ];
