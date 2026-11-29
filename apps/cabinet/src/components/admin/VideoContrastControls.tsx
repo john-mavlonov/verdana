@@ -8,6 +8,8 @@ export const DEFAULT_VIDEO_CONTRAST = {
   contrast_action_bg: '#32151F',
   contrast_action_text: '#FFF4F6',
   contrast_card_bg: '#231117',
+  contrast_badge_bg: '#FFE4A3',
+  contrast_badge_text: '#352400',
 } as const;
 
 export type VideoContrastKey = keyof typeof DEFAULT_VIDEO_CONTRAST;
@@ -27,6 +29,8 @@ const FIELDS: { key: VideoContrastKey; label: string; description: string }[] = 
   { key: 'contrast_action_bg', label: 'Фон вторичной кнопки', description: 'Manage all, Buy another и другие вторичные действия' },
   { key: 'contrast_action_text', label: 'Текст вторичной кнопки', description: 'Должен читаться поверх выбранного фона кнопки' },
   { key: 'contrast_card_bg', label: 'Подложка сообщений поддержки', description: 'Защищает текст от ярких кадров видео' },
+  { key: 'contrast_badge_bg', label: 'Фон бейджа «Рекомендуем»', description: 'Подбирайте совместно с цветом текста бейджа' },
+  { key: 'contrast_badge_text', label: 'Текст бейджа «Рекомендуем»', description: 'Должен быть контрастен на выбранном фоне бейджа' },
 ];
 
 export function VideoContrastControls({ data, disabled, onUpdate }: Props) {
