@@ -782,7 +782,7 @@ export default function AdminTariffCreate() {
                     className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${
                       !selectedExternalSquad
                         ? isDaily
-                          ? 'bg-warning-500 text-white'
+                          ? 'bg-warning-500 text-on-warning'
                           : 'bg-accent-500 text-on-accent'
                         : 'bg-dark-600'
                     }`}
@@ -812,7 +812,7 @@ export default function AdminTariffCreate() {
                         className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${
                           isSelected
                             ? isDaily
-                              ? 'bg-warning-500 text-white'
+                              ? 'bg-warning-500 text-on-warning'
                               : 'bg-accent-500 text-on-accent'
                             : 'bg-dark-600'
                         }`}
@@ -865,7 +865,7 @@ export default function AdminTariffCreate() {
                         className={`flex h-5 w-5 shrink-0 items-center justify-center rounded ${
                           isSelected
                             ? isDaily
-                              ? 'bg-warning-500 text-white'
+                              ? 'bg-warning-500 text-on-warning'
                               : 'bg-accent-500 text-on-accent'
                             : 'bg-dark-600'
                         }`}
@@ -1183,7 +1183,7 @@ export default function AdminTariffCreate() {
                         className={`flex h-5 w-5 shrink-0 items-center justify-center rounded ${
                           isSelected
                             ? isDaily
-                              ? 'bg-warning-500 text-white'
+                              ? 'bg-warning-500 text-on-warning'
                               : 'bg-accent-500 text-on-accent'
                             : 'bg-dark-600'
                         }`}
