@@ -26,10 +26,10 @@ afterEach(cleanup);
 describe('theme-derived video visibility', () => {
   it('is off by default, enabled on demand, and has no separate color pickers', () => {
     const onUpdate = vi.fn();
-    render(<VideoContrastControls data={originalVideo} disabled={false} onUpdate={onUpdate} />);
+    const { container } = render(<VideoContrastControls data={originalVideo} disabled={false} onUpdate={onUpdate} />);
     const toggle = screen.getByRole('switch', { name: 'Включить контрастность поверх видео' });
     expect(toggle.getAttribute('aria-checked')).toBe('false');
-    expect(screen.queryAllByRole('input')).toHaveLength(0);
+    expect(container.querySelectorAll('input[type="color"]')).toHaveLength(0);
     fireEvent.click(toggle);
     expect(onUpdate).toHaveBeenCalledWith({ contrast_enabled: true });
   });
