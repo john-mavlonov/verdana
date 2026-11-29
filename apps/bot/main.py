@@ -42,6 +42,7 @@ from app.services.reachability.service import reachability_service
 from app.services.referral_contest_service import referral_contest_service
 from app.services.remnawave_sync_service import remnawave_sync_service
 from app.services.reporting_service import reporting_service
+from app.services.settings_change_bus import watch_changes
 from app.services.riopay_service import riopay_service
 from app.services.system_settings_service import bot_configuration_service
 from app.services.traffic_accounting_worker import traffic_accounting_worker
@@ -207,6 +208,7 @@ async def main():
     daily_subscription_task = None
     polling_task = None
     command_menu_task = None
+    settings_change_task = None
     web_api_server = None
     telegram_webhook_enabled = False
     polling_enabled = True
@@ -901,6 +903,11 @@ async def main():
             logger.warning('Не удалось отправить стартовое уведомление', startup_notify_error=startup_notify_error)
 
         started_at = datetime.now(UTC)
+        # Redis Pub/Sub applies cabinet edits as soon as the database commits.
+        # The existing 60-second polling below remains the recovery fallback.
+        settings_change_task = asyncio.create_task(
+            watch_changes(bot_configuration_service.refresh_runtime_from_database)
+        )
         # Cabinet and Telegram bot may run in separate processes. Refresh only
         # changed PostgreSQL overrides; no database mutations or restart needed.
         next_settings_refresh = asyncio.get_running_loop().time() + 60
@@ -1091,6 +1098,10 @@ async def main():
             await traffic_accounting_worker.stop()
         except Exception as error:
             logger.warning('Traffic accounting worker shutdown failed', error_type=type(error).__name__)
+
+        if settings_change_task is not None:
+            settings_change_task.cancel()
+            await asyncio.gather(settings_change_task, return_exceptions=True)
 
         if command_menu_task is not None:
             command_menu_task.cancel()
