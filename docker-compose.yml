@@ -132,4 +132,5 @@ networks:
       com.docker.network.driver.mtu: "1350"
   remnawave_network:
     name: ${REMNAWAVE_DOCKER_NETWORK:-remnawave-network}
-    external: true
+    # Set to true on hosts that already share this network with Remnawave.
+    external: ${REMNAWAVE_DOCKER_NETWORK_EXTERNAL:-false}
