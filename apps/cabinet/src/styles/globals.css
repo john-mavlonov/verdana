@@ -1878,3 +1878,13 @@ html[data-video-contrast="on"] .video-recommended-badge {
   background-color: var(--video-contrast-badge-bg) !important;
   color: var(--video-contrast-badge-text) !important;
 }
+
+/* Brand letters may have custom per-letter colors. Preserve every operator
+   chosen color, but outline them subtly with the existing light-text color
+   so pale letters don't disappear on a light header. No extra palette. */
+html.light .theme-brand-name {
+  text-shadow:
+    0 1px 1px rgba(var(--color-champagne-950), 0.35),
+    1px 0 1px rgba(var(--color-champagne-950), 0.2),
+    -1px 0 1px rgba(var(--color-champagne-950), 0.2);
+}
