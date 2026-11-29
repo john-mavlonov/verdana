@@ -62,7 +62,7 @@ export function SettingHelpTooltip({ setting, displayName }: SettingHelpTooltipP
       <DialogContent
         id={helpId}
         aria-describedby={`${helpId}-description`}
-        className="!fixed !inset-x-0 !bottom-0 !top-auto !left-0 !max-h-[calc(100dvh-env(safe-area-inset-top)-8px)] !w-full !max-w-none !translate-x-0 !translate-y-0 !overflow-y-auto !overscroll-contain !rounded-b-none !rounded-t-2xl !border-x-0 !border-b-0 !p-0 sm:!inset-x-auto sm:!bottom-auto sm:!left-1/2 sm:!top-1/2 sm:!max-h-[min(88dvh,780px)] sm:!w-[calc(100vw-2rem)] sm:!max-w-lg sm:!-translate-x-1/2 sm:!-translate-y-1/2 sm:!rounded-xl sm:!border sm:!p-0"
+        className="!fixed !inset-x-0 !bottom-0 !top-auto !left-0 !max-h-[calc(100dvh_-_env(safe-area-inset-top)_-_8px)] !w-full !max-w-none !translate-x-0 !translate-y-0 !overflow-y-auto !overscroll-contain !rounded-b-none !rounded-t-2xl !border-x-0 !border-b-0 !p-0 sm:!inset-x-auto sm:!bottom-auto sm:!left-1/2 sm:!top-1/2 sm:!max-h-[min(88dvh,780px)] sm:!w-[calc(100vw-2rem)] sm:!max-w-lg sm:!-translate-x-1/2 sm:!-translate-y-1/2 sm:!rounded-xl sm:!border sm:!p-0"
       >
         <div className="min-w-0 space-y-5 px-4 pb-[max(18px,env(safe-area-inset-bottom))] pt-5 sm:px-6 sm:py-6">
           <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-dark-500/60 sm:hidden" aria-hidden="true" />
