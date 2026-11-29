@@ -68,10 +68,10 @@ export default function TrialOfferCard({
         style={{
           opacity: isDark ? 0.025 : 0.04,
           backgroundImage: isDark
-            ? `linear-gradient(rgba(255,255,255,0.1) 1px, transparent 1px),
-               linear-gradient(90deg, rgba(255,255,255,0.1) 1px, transparent 1px)`
-            : `linear-gradient(rgba(0,0,0,0.06) 1px, transparent 1px),
-               linear-gradient(90deg, rgba(0,0,0,0.06) 1px, transparent 1px)`,
+            ? `linear-gradient(rgba(var(--color-dark-50),0.1) 1px, transparent 1px),
+               linear-gradient(90deg, rgba(var(--color-dark-50),0.1) 1px, transparent 1px)`
+            : `linear-gradient(rgba(var(--color-champagne-950),0.06) 1px, transparent 1px),
+               linear-gradient(90deg, rgba(var(--color-champagne-950),0.06) 1px, transparent 1px)`,
           backgroundSize: '40px 40px',
         }}
         aria-hidden="true"
