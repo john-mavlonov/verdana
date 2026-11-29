@@ -56,7 +56,7 @@ function RadioIndicator({ selected }: { selected: boolean }) {
         selected ? 'border-accent-500 bg-accent-500' : 'border-dark-500',
       )}
     >
-      {selected && <div className="h-2 w-2 rounded-full bg-white" />}
+      {selected && <div className="h-2 w-2 rounded-full bg-on-accent" />}
     </div>
   );
 }
