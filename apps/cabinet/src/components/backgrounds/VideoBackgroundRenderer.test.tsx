@@ -45,6 +45,38 @@ describe('VideoBackgroundRenderer', () => {
     vi.restoreAllMocks();
   });
 
+  it('does not alter theme CSS for legacy records without the contrast flag', async () => {
+    renderRenderer();
+    await waitFor(() => expect(document.querySelector('video')).not.toBeNull());
+    expect(document.documentElement.hasAttribute('data-video-contrast')).toBe(false);
+    expect(document.documentElement.style.getPropertyValue('--video-contrast-text')).toBe('');
+  });
+
+  it('restores original CSS when the video layer is unmounted', async () => {
+    mocks.getVideoBackground.mockResolvedValue({
+      enabled: true,
+      sound: false,
+      has_video: true,
+      video_url: '/video-background.mp4',
+      overlay_color: '#000000',
+      overlay_opacity: 25,
+      contrast_enabled: true,
+      contrast_text: '#FFF4F6',
+      contrast_muted: '#E2C7CD',
+      contrast_action_bg: '#32151F',
+      contrast_action_text: '#FFF4F6',
+      contrast_card_bg: '#231117',
+    });
+    const mounted = renderRenderer();
+    await waitFor(() => {
+      expect(document.documentElement.getAttribute('data-video-contrast')).toBe('on');
+    });
+    expect(document.documentElement.style.getPropertyValue('--video-contrast-text')).toBe('#FFF4F6');
+    mounted.unmount();
+    expect(document.documentElement.hasAttribute('data-video-contrast')).toBe(false);
+    expect(document.documentElement.style.getPropertyValue('--video-contrast-text')).toBe('');
+  });
+
   it('renders the selected translucent color above the video', async () => {
     renderRenderer();
 
