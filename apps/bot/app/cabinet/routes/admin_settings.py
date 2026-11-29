@@ -310,7 +310,9 @@ async def diagnose_config(
             continue
         try:
             db_value = service.deserialize_value(key, raw)
-        except (ValueError, KeyError, TypeError):
+        except Exception:
+            # Unknown or malformed legacy rows must never take down the
+            # read-only diagnostic page; never include their raw values.
             drift.append({'key': key, 'source': 'database', 'differs_from_env': True, 'invalid': True})
             continue
         # Compare values without returning them to the client (not even URLs).
