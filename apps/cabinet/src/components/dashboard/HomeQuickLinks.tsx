@@ -2,6 +2,7 @@ import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 
 import { useFeatureFlags } from '@/hooks/useFeatureFlags';
+import { actionTileClass, actionTileIconClass, actionTileTitleClass, actionTileDescriptionClass, actionTileChevronClass } from '@/components/ui/actionTileStyles';
 import {
   ChevronRightIcon,
   ClipboardIcon,
@@ -26,21 +27,21 @@ export function HomeQuickLinks() {
       {giftEnabled && (
         <Link
           to="/gift"
-          className="group flex min-h-16 items-center gap-3 rounded-2xl border border-accent-400/20 bg-dark-900/55 px-4 py-3 transition-colors hover:border-accent-400/40 hover:bg-dark-800/65 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-400"
+          className={actionTileClass}
         >
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-accent-500/10 text-accent-400">
+          <span className={actionTileIconClass}>
             <GiftIcon className="size-5" aria-hidden="true" />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-sm font-semibold text-dark-100">
+            <span className={actionTileTitleClass}>
               {t('gift.pageTitle', 'Подарки')}
             </span>
-            <span className="mt-0.5 block text-xs text-dark-400">
+            <span className={actionTileDescriptionClass}>
               {t('gift.tabBuy')} · {t('gift.tabActivate')}
             </span>
           </span>
           <ChevronRightIcon
-            className="size-4 shrink-0 text-dark-400 transition-transform group-hover:translate-x-0.5"
+            className={actionTileChevronClass}
             aria-hidden="true"
           />
         </Link>
