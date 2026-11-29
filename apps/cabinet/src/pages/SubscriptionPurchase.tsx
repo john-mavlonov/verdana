@@ -29,10 +29,10 @@ function SubscriptionPageHeader({ subtitle }: { subtitle: ReactNode }) {
     <header className="flex items-start gap-3">
       <WebBackButton to="/" />
       <div className="min-w-0">
-        <h1 className="text-2xl font-bold text-dark-50 sm:text-3xl">
+        <h1 className="video-readable-heading text-2xl font-bold text-dark-50 sm:text-3xl">
           {t('subscription.title', 'Подписка')}
         </h1>
-        <p className="mt-1 text-sm text-dark-400">{subtitle}</p>
+        <p className="video-readable-muted mt-1 text-sm text-dark-400">{subtitle}</p>
       </div>
     </header>
   );
@@ -214,7 +214,7 @@ export default function SubscriptionPurchase() {
   if (multiSubError || subscriptionError || optionsError || (!purchaseOptions && !optionsLoading)) {
     return (
       <div className="space-y-6">
-        <SubscriptionPageHeader subtitle={t('subscription.purchaseSubtitle')} />
+        <SubscriptionPageHeader subtitle={t(subscriptionId === undefined ? 'subscription.newPurchaseSubtitle' : 'subscription.purchaseSubtitle')} />
         <div
           className="rounded-3xl p-6 text-center"
           style={{
@@ -307,7 +307,7 @@ export default function SubscriptionPurchase() {
 
   return (
     <div className="space-y-6">
-      <SubscriptionPageHeader subtitle={t('subscription.purchaseSubtitle')} />
+      <SubscriptionPageHeader subtitle={t(subscriptionId === undefined ? 'subscription.newPurchaseSubtitle' : 'subscription.purchaseSubtitle')} />
 
       {/* Tariffs Section */}
       {isTariffsMode && tariffs.length > 0 && (
