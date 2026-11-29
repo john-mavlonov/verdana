@@ -93,3 +93,21 @@ def test_invalid_legacy_mode_can_be_corrected_without_url(monkeypatch: pytest.Mo
     service._validate_connect_button_dependency('CONNECT_BUTTON_MODE', 'miniapp_subscription')
     service._validate_connect_button_dependency('MAIN_MENU_MODE', 'default')
     service._validate_connect_button_dependency('MENU_BUTTON_WEBAPP_ENABLED', False)
+
+
+def test_payment_integration_cannot_be_enabled_without_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, 'YOOKASSA_SHOP_ID', None)
+    monkeypatch.setattr(settings, 'YOOKASSA_SECRET_KEY', None)
+    with pytest.raises(ValueError, match='YOOKASSA_SHOP_ID'):
+        service._validate_enabled_integration('YOOKASSA_ENABLED', True)
+
+    # Disabling an invalid integration must always remain possible.
+    service._validate_enabled_integration('YOOKASSA_ENABLED', False)
+
+    monkeypatch.setattr(settings, 'YOOKASSA_SHOP_ID', '123456')
+    monkeypatch.setattr(settings, 'YOOKASSA_SECRET_KEY', 'configured')
+    service._validate_enabled_integration('YOOKASSA_ENABLED', True)
+
+
+def test_other_integrations_are_not_blocked_by_unrelated_credentials() -> None:
+    service._validate_enabled_integration('MAIN_MENU_MODE', 'cabinet')
