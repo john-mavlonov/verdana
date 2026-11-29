@@ -278,7 +278,7 @@ export default function InstallationGuide({
               }}
               className={`w-full min-w-0 appearance-none truncate rounded-xl border py-2 pr-8 text-sm font-medium outline-none transition-colors ${
                 isLight
-                  ? 'border-dark-700/60 bg-white/80 text-dark-200 shadow-sm hover:border-dark-600'
+                  ? 'border-dark-700/60 bg-champagne-50/90 text-dark-200 shadow-sm hover:border-dark-600'
                   : 'border-dark-700 bg-dark-800 text-dark-200 hover:border-dark-600'
               } ${currentPlatformSvg ? 'pl-10' : 'pl-4'}`}
             >
@@ -313,7 +313,7 @@ export default function InstallationGuide({
                       ? 'bg-accent-500/15 text-accent-600 ring-1 ring-accent-500/40'
                       : 'bg-accent-500/15 text-accent-400 ring-1 ring-accent-500/40'
                     : isLight
-                      ? 'border border-dark-700/60 bg-white/80 text-dark-200 shadow-sm hover:border-dark-600/50 hover:bg-white'
+                      ? 'border border-dark-700/60 bg-champagne-50/90 text-dark-200 shadow-sm hover:border-dark-600/50 hover:bg-champagne-50'
                       : 'border border-dark-700/50 bg-dark-800/80 text-dark-200 hover:border-dark-600/50 hover:bg-dark-700/80'
                 }`}
               >
