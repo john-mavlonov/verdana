@@ -29,6 +29,7 @@ from app.database.models import SystemSetting
 from app.localization.loader import DEFAULT_LANGUAGE
 from app.localization.texts import get_texts
 from app.services.settings_change_bus import register_changed_setting
+from app.services.operator_setting_help import get_operator_help
 from app.services.settings_documentation import get_setting_documentation
 from app.services.web_api_token_service import ensure_default_web_api_token
 
@@ -1829,6 +1830,9 @@ class BotConfigurationService:
         original = cls.get_original_value(key)
         type_label = definition.type_label
         hints = dict(cls.SETTING_HINTS.get(key, {}))
+        # Written for operators from the actual application behavior and official
+        # integration docs. Explicit curated guidance wins over legacy .env comments.
+        hints.update(get_operator_help(key))
         for field, value in get_setting_documentation(key).items():
             hints.setdefault(field, value)
         for field, value in hints.items():
@@ -1871,9 +1875,9 @@ class BotConfigurationService:
         example = hints.get('example') or (
             cls.format_value_human(key, original, language) if original is not None else '—'
         )
-        warning = hints.get('warning') or cls._metadata_text(
-            'SETTINGS_HINT_DEFAULT_WARNING', 'Неверные значения могут привести к некорректной работе бота.', language
-        )
+        # Do not manufacture a generic scary warning for every setting.
+        # Show a warning only when a specific documented risk is known.
+        warning = hints.get('warning') or ''
         dependencies = hints.get('dependencies') or ''
 
         return {
