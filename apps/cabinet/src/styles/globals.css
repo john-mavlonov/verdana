@@ -1811,72 +1811,47 @@ input[type="checkbox"]:hover:not(:checked) {
 }
 
 
-/* Opt-in contrast palette for *content directly over a video background*.
-   Never recolor arbitrary cards or the user's light/dark theme. The attribute
-   and inline variables are removed when the admin disables the feature.
-   Only explicitly marked components participate, so legacy CSS is preserved. */
+/* Optional visibility mode over video. ALL COLOR ROLES below are resolved
+   from the existing light/dark theme variables. No independent palette. */
 html[data-video-contrast="on"] .video-readable-heading {
-  color: var(--video-contrast-text) !important;
-  text-shadow: 0 1px 5px rgba(0, 0, 0, 0.6);
+  color: rgb(var(--color-dark-50)) !important;
+  text-shadow: 0 1px 5px rgba(0, 0, 0, 0.4);
 }
-
 html[data-video-contrast="on"] .video-readable-muted,
 html[data-video-contrast="on"] .video-readable-ticket-meta {
-  color: var(--video-contrast-muted) !important;
+  color: rgb(var(--color-dark-400)) !important;
 }
-
-html[data-video-contrast="on"] .video-readable-link {
-  color: var(--video-contrast-action-text) !important;
+html[data-video-contrast="on"] .video-readable-link,
+html[data-video-contrast="on"] .video-readable-ticket-surface .video-readable-ticket-body a {
+  color: rgb(var(--color-accent-400)) !important;
   text-decoration-color: currentColor;
   text-underline-offset: 3px;
 }
-
 html[data-video-contrast="on"] .video-readable-secondary-action {
-  color: var(--video-contrast-action-text) !important;
-  background-color: var(--video-contrast-action-bg) !important;
-  border: 1px solid var(--video-contrast-muted) !important;
+  color: rgb(var(--color-dark-50)) !important;
+  background-color: rgba(var(--color-dark-800), 0.93) !important;
+  border: 1px solid rgba(var(--color-dark-600), 0.6) !important;
   opacity: 1 !important;
 }
-
 html[data-video-contrast="on"] .video-readable-secondary-action:hover,
 html[data-video-contrast="on"] .video-readable-secondary-action:focus-visible {
-  filter: brightness(1.16);
+  border-color: rgb(var(--color-accent-400)) !important;
   outline-offset: 3px;
 }
-
 html[data-video-contrast="on"] .video-readable-ticket-surface {
-  background-color: var(--video-contrast-card-bg) !important;
-  border: 1px solid var(--video-contrast-muted) !important;
-  color: var(--video-contrast-text);
+  background-color: rgba(var(--color-dark-800), 0.96) !important;
+  border: 1px solid rgba(var(--color-dark-600), 0.45) !important;
+  color: rgb(var(--color-dark-50));
 }
-
 html[data-video-contrast="on"] .video-readable-ticket-surface .video-readable-ticket-body {
-  color: var(--video-contrast-text) !important;
+  color: rgb(var(--color-dark-50)) !important;
 }
-
-html[data-video-contrast="on"] .video-readable-ticket-surface .video-readable-ticket-meta {
-  color: var(--video-contrast-muted) !important;
-}
-
-
 html[data-video-contrast="on"] .video-brand-logo {
-  background-color: var(--video-contrast-card-bg) !important;
-  border: 1px solid var(--video-contrast-muted);
+  background-color: rgba(var(--color-dark-800), 0.94) !important;
+  border: 1px solid rgba(var(--color-dark-600), 0.45);
 }
-
 html[data-video-contrast="on"] .video-brand-name {
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
-}
-
-
-html[data-video-contrast="on"] .video-readable-ticket-surface .video-readable-ticket-body a {
-  color: var(--video-contrast-action-text) !important;
-  text-decoration: underline;
-}
-
-html[data-video-contrast="on"] .video-recommended-badge {
-  background-color: var(--video-contrast-badge-bg) !important;
-  color: var(--video-contrast-badge-text) !important;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
 }
 
 /* Brand letters may have custom per-letter colors. Preserve every operator
