@@ -5,6 +5,8 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { subscriptionApi } from '../../../api/subscription';
 import { getErrorMessage } from '../../../utils/subscriptionHelpers';
 import { ChevronRightIcon } from '../../icons';
+import { PlusIcon } from '@/components/icons';
+import { actionTileClass, actionTileIconClass, actionTileTitleClass, actionTileDescriptionClass, actionTileChevronClass } from '@/components/ui/actionTileStyles';
 
 // ──────────────────────────────────────────────────────────────────
 // Reduce-devices sheet. Self-owns the reduction-info query + mutation;
@@ -72,21 +74,13 @@ export function DeviceReductionSheet({
 
   if (!open) {
     return (
-      <button
-        onClick={onOpen}
-        className={`w-full rounded-xl border p-4 text-left transition-colors ${isDark ? 'border-dark-700/50 bg-dark-800/50 hover:border-dark-600' : 'border-champagne-300/60 bg-champagne-200/40 hover:border-champagne-400'}`}
-      >
-        <div className="flex items-center justify-between">
-          <div>
-            <div className="font-medium text-dark-100">
-              {t('subscription.additionalOptions.reduceDevices')}
-            </div>
-            <div className="mt-1 text-sm text-dark-400">
-              {t('subscription.additionalOptions.reduceDevicesDescription')}
-            </div>
-          </div>
-          <ChevronRightIcon className="text-dark-400" />
-        </div>
+      <button type="button" onClick={onOpen} className={actionTileClass}>
+        <span className={actionTileIconClass}><PlusIcon className="size-5" /></span>
+        <span className="min-w-0 flex-1">
+          <span className={actionTileTitleClass}>{t('subscription.additionalOptions.reduceDevices')}</span>
+          <span className={actionTileDescriptionClass}>{t('subscription.additionalOptions.reduceDevicesDescription')}</span>
+        </span>
+        <ChevronRightIcon className={actionTileChevronClass} />
       </button>
     );
   }
