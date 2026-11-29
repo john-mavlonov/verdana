@@ -81,7 +81,7 @@ export default function AdminWithdrawalReject() {
           <button
             onClick={() => rejectMutation.mutate(comment)}
             disabled={rejectMutation.isPending}
-            className="flex-1 rounded-lg bg-error-500 px-4 py-3 font-medium text-white transition-colors hover:bg-error-600 disabled:opacity-50"
+            className="flex-1 rounded-lg bg-error-500 px-4 py-3 font-medium text-on-error transition-colors hover:bg-error-600 disabled:opacity-50"
           >
             {rejectMutation.isPending
               ? t('admin.withdrawals.detail.rejecting')
