@@ -57,7 +57,37 @@ export interface SettingDefinition {
   hint?: SettingHint | null;
 }
 
+export interface MiniAppNetworkCheck {
+  name: string;
+  ok: boolean;
+  detail: string;
+}
+
+export interface MiniAppNetworkDiagnostics {
+  status: 'ok' | 'warning' | 'error';
+  url_configured: boolean;
+  checks: MiniAppNetworkCheck[];
+  note: string;
+}
+
+export interface ConfigDiagnostics {
+  drift: { key: string; source: string; differs_from_env: boolean; invalid: boolean }[];
+  unsupported_rows: string[];
+  dependencies: { enabled_field: string; missing: string[] }[];
+  total_registered: number;
+  note: string;
+}
+
 export const adminSettingsApi = {
+  diagnoseMiniApp: async (): Promise<MiniAppNetworkDiagnostics> => {
+    const response = await apiClient.get<MiniAppNetworkDiagnostics>('/cabinet/admin/settings/diagnostics/miniapp');
+    return response.data;
+  },
+  diagnoseConfig: async (): Promise<ConfigDiagnostics> => {
+    const response = await apiClient.get<ConfigDiagnostics>('/cabinet/admin/settings/diagnostics/config');
+    return response.data;
+  },
+
   // Get list of setting categories
   getCategories: async (): Promise<SettingCategorySummary[]> => {
     const response = await apiClient.get<SettingCategorySummary[]>(
