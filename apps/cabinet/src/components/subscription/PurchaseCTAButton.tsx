@@ -2,6 +2,8 @@ import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { ChevronRightIcon, SubscriptionIcon, PlusIcon } from '@/components/icons';
 import type { Subscription } from '../../types';
+import { buttonVariants } from '@/components/primitives/Button/Button.variants';
+import { cn } from '@/lib/utils';
 import { canOpenTariffSwitch, needsTariff, tariffSelectionPath } from '../../utils/legacySubscription';
 import {
   actionTileClass, actionTileIconClass, actionTileTitleClass,
@@ -54,19 +56,28 @@ export default function PurchaseCTAButton({
   if (isTariffsMode && subscription && canOpenTariffSwitch(subscription)) {
     if (isDaily && !canSwitchTariff) return null;
     return (
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row">
         {!isDaily && (
-          <ActionTile
+          <Link
             to={`/subscriptions/${subscription.id}/renew`}
-            title={t('subscription.extend')}
-            description={t('subscription.cta.renewHint', 'Продление подписки')}
-          />
+            className={cn(
+              buttonVariants({ variant: 'primary', size: 'lg' }),
+              'flex-none shadow-none hover:-translate-y-px hover:bg-accent-500 hover:shadow-none active:translate-y-0 active:bg-accent-500 focus-visible:ring-dark-100 sm:flex-1',
+            )}
+          >
+            {t('subscription.extend')}
+          </Link>
         )}
         {canSwitchTariff && (
-          <ActionTile
+          <Link
             to={tariffSelectionPath(subscription.id)}
-            title={t('subscription.switchTariff.title')}
-          />
+            className={cn(
+              buttonVariants({ variant: 'secondary', size: 'lg' }),
+              'flex-none focus-visible:ring-dark-100 sm:flex-1',
+            )}
+          >
+            {t('subscription.switchTariff.title')}
+          </Link>
         )}
       </div>
     );
