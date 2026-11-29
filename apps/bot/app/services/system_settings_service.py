@@ -1872,8 +1872,11 @@ class BotConfigurationService:
                 language,
             )
         )
+        # Never populate help examples from real secrets loaded from .env.
+        # A harmless documented placeholder is fine; an actual credential is not.
         example = hints.get('example') or (
-            cls.format_value_human(key, original, language) if original is not None else '—'
+            '••••••••' if cls.is_secret_key(key) and original not in (None, '')
+            else cls.format_value_human(key, original, language) if original is not None else '—'
         )
         # Do not manufacture a generic scary warning for every setting.
         # Show a warning only when a specific documented risk is known.
