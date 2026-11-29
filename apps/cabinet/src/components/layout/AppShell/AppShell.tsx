@@ -174,7 +174,7 @@ export function AppShell({ children }: AppShellProps) {
             <BrandName
               name={appName}
               fontFamily={fontFamily}
-              className="video-brand-name text-base font-semibold text-dark-100"
+              className="theme-brand-name video-brand-name text-base font-semibold text-dark-100"
             />
           </Link>
 
