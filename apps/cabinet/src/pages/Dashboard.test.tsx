@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   getSubscription: vi.fn(),
   getDevices: vi.fn(),
   getTrialInfo: vi.fn(),
+  getPurchaseOptions: vi.fn(),
   refreshTraffic: vi.fn(),
   activateTrial: vi.fn(),
   getReferralInfo: vi.fn(),
@@ -32,6 +33,7 @@ vi.mock('../api/subscription', () => ({
     getSubscription: mocks.getSubscription,
     getDevices: mocks.getDevices,
     getTrialInfo: mocks.getTrialInfo,
+    getPurchaseOptions: mocks.getPurchaseOptions,
     refreshTraffic: mocks.refreshTraffic,
     activateTrial: mocks.activateTrial,
   },
@@ -149,6 +151,7 @@ beforeEach(() => {
   });
   mocks.getDevices.mockResolvedValue({ total: 1, device_limit: 3, devices: [] });
   mocks.getTrialInfo.mockResolvedValue({ is_available: false });
+  mocks.getPurchaseOptions.mockResolvedValue({ sales_mode: 'tariffs', tariffs: [{ id: 2, is_available: true, is_purchased: false, periods: [{ days: 30 }] }] });
   mocks.refreshTraffic.mockResolvedValue({
     traffic_used_gb: 25,
     traffic_used_percent: 25,
