@@ -112,7 +112,7 @@ function GiftStateHeader() {
       <div className="flex h-10 w-10 items-center justify-center rounded-full bg-accent-500/20">
         <GiftIcon className="h-5 w-5 text-accent-400" aria-hidden="true" />
       </div>
-      <h1 className="text-xl font-bold text-dark-50">{t('gift.pageTitle')}</h1>
+      <h1 className="video-readable-heading text-xl font-bold text-dark-50">{t('gift.pageTitle')}</h1>
     </header>
   );
 }
@@ -1410,7 +1410,7 @@ export default function GiftSubscription() {
           <div className="flex h-10 w-10 items-center justify-center rounded-full bg-accent-500/20">
             <GiftIcon className="h-5 w-5 text-accent-400" />
           </div>
-          <h1 className="text-2xl font-bold text-dark-50">{t('gift.pageTitle')}</h1>
+          <h1 className="video-readable-heading text-2xl font-bold text-dark-50">{t('gift.pageTitle')}</h1>
         </motion.div>
 
         {/* Tab bar */}
