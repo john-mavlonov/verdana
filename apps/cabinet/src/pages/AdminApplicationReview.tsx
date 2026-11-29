@@ -187,7 +187,7 @@ export default function AdminApplicationReview() {
               Number(commission) < 1 ||
               Number(commission) > 100
             }
-            className="w-full rounded-lg bg-success-500 px-4 py-3 font-medium text-white transition-colors hover:bg-success-600 disabled:opacity-50"
+            className="w-full rounded-lg bg-success-500 px-4 py-3 font-medium text-on-success transition-colors hover:bg-success-600 disabled:opacity-50"
           >
             {approveMutation.isPending ? t('common.saving') : t('admin.partners.actions.approve')}
           </button>
@@ -225,7 +225,7 @@ export default function AdminApplicationReview() {
               })
             }
             disabled={rejectMutation.isPending}
-            className="w-full rounded-lg bg-error-500 px-4 py-3 font-medium text-white transition-colors hover:bg-error-600 disabled:opacity-50"
+            className="w-full rounded-lg bg-error-500 px-4 py-3 font-medium text-on-error transition-colors hover:bg-error-600 disabled:opacity-50"
           >
             {rejectMutation.isPending ? t('common.saving') : t('admin.partners.actions.reject')}
           </button>
