@@ -1054,8 +1054,8 @@ export function TariffPurchaseForm({
                           {period.is_highlighted && <BestValueBadge />}
                           {displayDiscount != null && displayDiscount > 0 && (
                             <span
-                              className={`rounded-full px-2 py-0.5 text-[11px] font-semibold text-white ${
-                                promoPeriod.isPromoGroup ? 'bg-success-500' : 'bg-warning-500'
+                              className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                promoPeriod.isPromoGroup ? 'bg-success-500 text-on-success' : 'bg-warning-500 text-on-warning'
                               }`}
                             >
                               -{displayDiscount}%
