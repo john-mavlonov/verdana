@@ -150,7 +150,7 @@ export function AppShell({ children }: AppShellProps) {
             onClick={handleNavClick}
           >
             {logoEnabled && (
-              <div className="relative flex h-8 w-8 flex-shrink-0 items-center justify-center overflow-hidden rounded-lg bg-dark-800">
+              <div className="video-brand-logo relative flex h-8 w-8 flex-shrink-0 items-center justify-center overflow-hidden rounded-lg bg-dark-800">
                 <span
                   className={cn(
                     'absolute text-sm font-bold text-accent-400 transition-opacity duration-200',
@@ -174,7 +174,7 @@ export function AppShell({ children }: AppShellProps) {
             <BrandName
               name={appName}
               fontFamily={fontFamily}
-              className="text-base font-semibold text-dark-100"
+              className="video-brand-name text-base font-semibold text-dark-100"
             />
           </Link>
 
