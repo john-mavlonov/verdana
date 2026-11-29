@@ -32,6 +32,8 @@ export interface VideoBackgroundInfo {
   contrast_action_bg: string;
   contrast_action_text: string;
   contrast_card_bg: string;
+  contrast_badge_bg: string;
+  contrast_badge_text: string;
   has_video: boolean;
   video_url: string | null;
 }
@@ -276,6 +278,8 @@ export const brandingApi = {
     contrast_action_bg?: string;
     contrast_action_text?: string;
     contrast_card_bg?: string;
+    contrast_badge_bg?: string;
+    contrast_badge_text?: string;
   }): Promise<VideoBackgroundInfo> => {
     const response = await apiClient.patch<VideoBackgroundInfo>(
       '/cabinet/branding/video-background',
