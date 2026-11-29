@@ -609,7 +609,7 @@ export default function Login() {
                             <button
                               type="button"
                               onClick={closeForgotPasswordModal}
-                              className="text-sm text-accent-400 transition-colors hover:text-accent-300"
+                              className="video-readable-link text-sm text-accent-400 transition-colors hover:text-accent-300"
                             >
                               {t('common.back', 'Back')}
                             </button>
@@ -825,7 +825,7 @@ export default function Login() {
                               <button
                                 type="button"
                                 onClick={() => setShowForgotPassword(true)}
-                                className="text-sm text-accent-400 transition-colors hover:text-accent-300"
+                                className="video-readable-link text-sm text-accent-400 transition-colors hover:text-accent-300"
                               >
                                 {t('auth.forgotPassword', 'Forgot password?')}
                               </button>
