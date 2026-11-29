@@ -8,7 +8,7 @@ import {
   type ColorPalette,
   type ShadeLevel,
 } from '../types/theme';
-import { hexToRgb, hexToHsl, hslToRgb } from '../utils/colorConversion';
+import { hexToRgb, hexToHsl, hslToRgb, rgbToHex } from '../utils/colorConversion';
 import { writeThemeColorsHint } from '../utils/themeColorsHint';
 
 // Convert RGB to string format for CSS variable
@@ -125,6 +125,25 @@ function ensureReadable(fg: Rgb, towards: Rgb, bg: Rgb, minRatio: number): Rgb {
     if (contrastRatio(mixed, bg) >= minRatio) return mixed;
   }
   return towards;
+}
+
+/**
+ * Preserve the operator's primary text color whenever it is readable.
+ * If lightText happens to be white on an almost-white lightSurface (or the
+ * reverse for dark theme), move it minimally towards the readable polarity.
+ * Derive all primary/secondary tokens from the SAME normalized foreground.
+ */
+function readablePrimaryText(text: Rgb, surface: Rgb): Rgb {
+  const minimum = 5.0;
+  if (contrastRatio(text, surface) >= minimum) return text;
+  const target = contrastRatio(WHITE, surface) >= contrastRatio({ r: 0, g: 0, b: 0 }, surface)
+    ? WHITE
+    : { r: 0, g: 0, b: 0 };
+  for (let step = 1; step <= 100; step++) {
+    const mix = mixRgb(text, target, step / 100);
+    if (contrastRatio(mix, surface) >= minimum) return mix;
+  }
+  return target;
 }
 
 function parseTriplet(triplet: string): Rgb {
@@ -244,7 +263,7 @@ export function computeThemeCssVars(themeColors: ThemeColors): Record<string, st
   // Convert hex colors to RGB
   const darkBgRgb = hexToRgb(colors.darkBackground);
   const darkSurfaceRgb = hexToRgb(colors.darkSurface);
-  const darkTextRgb = hexToRgb(colors.darkText);
+  const darkTextRgb = readablePrimaryText(hexToRgb(colors.darkText), darkSurfaceRgb);
   const darkTextSecRgb = hexToRgb(colors.darkTextSecondary);
 
   // Contrast floors: secondary text must stay readable on the card surface
@@ -281,7 +300,7 @@ export function computeThemeCssVars(themeColors: ThemeColors): Record<string, st
 
   const lightBgRgb = hexToRgb(colors.lightBackground);
   const lightSurfaceRgb = hexToRgb(colors.lightSurface);
-  const lightTextRgb = hexToRgb(colors.lightText);
+  const lightTextRgb = readablePrimaryText(hexToRgb(colors.lightText), lightSurfaceRgb);
   const lightTextSecRgb = hexToRgb(colors.lightTextSecondary);
 
   // Same contrast floors as the dark palette: champagne-600 backs dark-400
@@ -343,12 +362,12 @@ export function computeThemeCssVars(themeColors: ThemeColors): Record<string, st
   const semanticVars = {
     '--color-dark-bg': colors.darkBackground,
     '--color-dark-surface': colors.darkSurface,
-    '--color-dark-text': colors.darkText,
-    '--color-dark-text-secondary': colors.darkTextSecondary,
+    '--color-dark-text': rgbToHex(darkTextRgb.r, darkTextRgb.g, darkTextRgb.b),
+    '--color-dark-text-secondary': rgbToHex(darkTextSecReadable.r, darkTextSecReadable.g, darkTextSecReadable.b),
     '--color-light-bg': colors.lightBackground,
     '--color-light-surface': colors.lightSurface,
-    '--color-light-text': colors.lightText,
-    '--color-light-text-secondary': colors.lightTextSecondary,
+    '--color-light-text': rgbToHex(lightTextRgb.r, lightTextRgb.g, lightTextRgb.b),
+    '--color-light-text-secondary': rgbToHex(lightTextSecReadable.r, lightTextSecReadable.g, lightTextSecReadable.b),
   };
 
   return { ...darkVars, ...lightVars, ...statusVars, ...onColorVars, ...semanticVars };
