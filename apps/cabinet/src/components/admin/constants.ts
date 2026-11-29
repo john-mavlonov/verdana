@@ -28,6 +28,7 @@ export const OTHER_CATEGORIES = '*';
 
 /** Раздел настроек по id из ссылки `?section=`: подпункт дерева или особый пункт; иначе null. */
 export function findSettingsSection(id: string | null): string | null {
+  if (id === 'iface_miniapp' || id === 'iface_connect') return 'miniapp';
   if (!id) return null;
   if (SETTINGS_TREE.specialItems.some((item) => item.id === id)) return id;
   const known = SETTINGS_TREE.groups.some((group) =>
@@ -103,8 +104,6 @@ export const SETTINGS_TREE: SettingsTreeConfig = {
           id: 'iface_general',
           categories: ['INTERFACE', 'INTERFACE_BRANDING', 'INTERFACE_SUBSCRIPTION'],
         },
-        { id: 'iface_connect', categories: ['CONNECT_BUTTON'] },
-        { id: 'iface_miniapp', categories: ['MINIAPP'] },
         { id: 'iface_happ', categories: ['HAPP'] },
         { id: 'iface_widget', categories: ['TELEGRAM_WIDGET'] },
         { id: 'iface_oidc', categories: ['TELEGRAM_OIDC'] },
@@ -173,7 +172,9 @@ export const SETTINGS_TREE: SettingsTreeConfig = {
 
 // Категории, у которых есть своё место в дереве (маркер сборника не считается).
 export function getMappedCategoryKeys(): Set<string> {
-  const mapped = new Set<string>();
+  // MINIAPP and CONNECT_BUTTON are owned by the dedicated Mini App panel.
+  // Reserve the backend categories so they never appear in "Other".
+  const mapped = new Set<string>(['MINIAPP', 'CONNECT_BUTTON']);
   for (const group of SETTINGS_TREE.groups) {
     for (const child of group.children) {
       for (const category of child.categories) {
