@@ -26,6 +26,12 @@ export interface VideoBackgroundInfo {
   sound: boolean;
   overlay_color: string;
   overlay_opacity: number;
+  contrast_enabled: boolean;
+  contrast_text: string;
+  contrast_muted: string;
+  contrast_action_bg: string;
+  contrast_action_text: string;
+  contrast_card_bg: string;
   has_video: boolean;
   video_url: string | null;
 }
@@ -264,6 +270,12 @@ export const brandingApi = {
     sound?: boolean;
     overlay_color?: string;
     overlay_opacity?: number;
+    contrast_enabled?: boolean;
+    contrast_text?: string;
+    contrast_muted?: string;
+    contrast_action_bg?: string;
+    contrast_action_text?: string;
+    contrast_card_bg?: string;
   }): Promise<VideoBackgroundInfo> => {
     const response = await apiClient.patch<VideoBackgroundInfo>(
       '/cabinet/branding/video-background',
