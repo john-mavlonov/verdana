@@ -304,7 +304,7 @@ export default function AdminCouponDetail() {
               <button
                 onClick={() => deleteMutation.mutate()}
                 disabled={deleteMutation.isPending}
-                className={`flex-1 rounded-lg bg-error-500 px-4 py-2 text-white transition-colors hover:bg-error-600 ${
+                className={`flex-1 rounded-lg bg-error-500 px-4 py-2 text-on-error transition-colors hover:bg-error-600 ${
                   deleteMutation.isPending ? 'cursor-not-allowed opacity-50' : ''
                 }`}
               >
@@ -332,7 +332,7 @@ export default function AdminCouponDetail() {
               <button
                 onClick={() => revokeMutation.mutate()}
                 disabled={revokeMutation.isPending}
-                className={`flex-1 rounded-lg bg-error-500 px-4 py-2 text-white transition-colors hover:bg-error-600 ${
+                className={`flex-1 rounded-lg bg-error-500 px-4 py-2 text-on-error transition-colors hover:bg-error-600 ${
                   revokeMutation.isPending ? 'cursor-not-allowed opacity-50' : ''
                 }`}
               >
