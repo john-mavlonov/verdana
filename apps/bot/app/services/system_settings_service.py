@@ -28,6 +28,7 @@ from app.database.database import AsyncSessionLocal
 from app.database.models import SystemSetting
 from app.localization.loader import DEFAULT_LANGUAGE
 from app.localization.texts import get_texts
+from app.services.settings_change_bus import register_changed_setting
 from app.services.settings_documentation import get_setting_documentation
 from app.services.web_api_token_service import ensure_default_web_api_token
 
@@ -2715,6 +2716,7 @@ class BotConfigurationService:
         await guard_cispay_credentials(db, key, value)
         raw_value = cls.serialize_value(key, value)
         await upsert_system_setting(db, key, raw_value)
+        register_changed_setting(db, key)
         if commit:
             await db.commit()
         cls._overrides_raw[key] = raw_value
@@ -2752,6 +2754,7 @@ class BotConfigurationService:
 
         await guard_cispay_credentials(db, key, original)
         await delete_system_setting(db, key)
+        register_changed_setting(db, key)
         if commit:
             await db.commit()
         cls._overrides_raw.pop(key, None)
