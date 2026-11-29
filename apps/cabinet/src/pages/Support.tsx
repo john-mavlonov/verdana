@@ -368,7 +368,7 @@ export default function Support() {
       >
         <div className="flex items-center gap-3">
           <WebBackButton to="/" />
-          <h1 className="text-2xl font-bold text-dark-50 sm:text-3xl">{t('support.title')}</h1>
+          <h1 className="video-readable-heading text-2xl font-bold text-dark-50 sm:text-3xl">{t('support.title')}</h1>
         </div>
         <Button
           onClick={() => {
@@ -594,7 +594,7 @@ export default function Support() {
                     <span className={getStatusBadge(ticketDetail?.status || selectedTicket.status)}>
                       {getStatusLabel(ticketDetail?.status || selectedTicket.status)}
                     </span>
-                    <span className="text-xs text-dark-500">
+                    <span className="video-readable-muted text-xs text-dark-500">
                       {t('support.created')}{' '}
                       {new Date(selectedTicket.created_at).toLocaleDateString(uiLocale())}
                     </span>
@@ -612,7 +612,7 @@ export default function Support() {
                   {ticketDetail.messages.map((msg) => (
                     <div
                       key={msg.id}
-                      className={`rounded-xl p-4 ${
+                      className={`video-readable-ticket-surface rounded-xl p-4 ${
                         msg.is_from_admin
                           ? 'ml-4 border border-accent-500/20 bg-accent-500/10'
                           : 'mr-4 border border-dark-700/30 bg-dark-800/50'
@@ -620,17 +620,17 @@ export default function Support() {
                     >
                       <div className="mb-2 flex items-center justify-between">
                         <span
-                          className={`text-xs font-medium ${msg.is_from_admin ? 'text-accent-400' : 'text-dark-400'}`}
+                          className={`video-readable-ticket-meta text-xs font-medium ${msg.is_from_admin ? 'text-accent-400' : 'text-dark-400'}`}
                         >
                           {msg.is_from_admin ? t('support.supportTeam') : t('support.you')}
                         </span>
-                        <span className="text-xs text-dark-500">
+                        <span className="video-readable-ticket-meta text-xs text-dark-500">
                           {new Date(msg.created_at).toLocaleString(uiLocale())}
                         </span>
                       </div>
                       {msg.message_text && (
                         <div
-                          className="whitespace-pre-wrap break-words text-dark-200 [&_a]:text-accent-400 [&_a]:underline"
+                          className="video-readable-ticket-body whitespace-pre-wrap break-words text-dark-200 [&_a]:text-accent-400 [&_a]:underline"
                           dangerouslySetInnerHTML={{ __html: linkifyText(msg.message_text) }}
                         />
                       )}
@@ -718,8 +718,9 @@ export default function Support() {
                           replyAttachments.some((a) => a.uploading)
                         }
                         loading={replyMutation.isPending}
+                        aria-label={t('support.sendReply', 'Отправить ответ')}
                       >
-                        <SendIcon className="h-4 w-4" />
+                        <SendIcon aria-hidden="true" className="h-4 w-4" />
                       </Button>
                     </div>
                     {formError && (
