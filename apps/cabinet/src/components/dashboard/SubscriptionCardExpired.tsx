@@ -283,7 +283,7 @@ export default function SubscriptionCardExpired({
             className="flex flex-1 items-center justify-center gap-2 rounded-[14px] py-3.5 text-[15px] font-semibold tracking-tight transition-all duration-300"
             style={{
               background: accent.gradient,
-              color: accent.onColor,
+                    color: accent.onColor,
               boxShadow: `0 4px 20px rgba(${accent.rgb},0.2)`,
             }}
           >
@@ -311,7 +311,7 @@ export default function SubscriptionCardExpired({
                   className="flex flex-1 items-center justify-center gap-2 rounded-[14px] py-3.5 text-[15px] font-semibold tracking-tight transition-all duration-300"
                   style={{
                     background: accent.gradient,
-              color: accent.onColor,
+                    color: accent.onColor,
                     boxShadow: `0 4px 20px rgba(${accent.rgb},0.2)`,
                   }}
                 >
@@ -328,7 +328,7 @@ export default function SubscriptionCardExpired({
                   className="flex flex-1 items-center justify-center gap-2 rounded-[14px] py-3.5 text-[15px] font-semibold tracking-tight transition-all duration-300 disabled:opacity-50"
                   style={{
                     background: accent.gradient,
-              color: accent.onColor,
+                    color: accent.onColor,
                     boxShadow: `0 4px 20px rgba(${accent.rgb},0.2)`,
                   }}
                 >
@@ -353,7 +353,7 @@ export default function SubscriptionCardExpired({
                   className="flex flex-1 items-center justify-center gap-2 rounded-[14px] py-3.5 text-[15px] font-semibold tracking-tight transition-all duration-300"
                   style={{
                     background: accent.gradient,
-              color: accent.onColor,
+                    color: accent.onColor,
                     boxShadow: `0 4px 20px rgba(${accent.rgb},0.2)`,
                   }}
                 >
@@ -367,13 +367,13 @@ export default function SubscriptionCardExpired({
               <Link
                 to="/subscription/purchase"
                 className={`flex items-center justify-center rounded-[14px] px-5 py-3.5 text-[15px] font-semibold tracking-tight transition-colors duration-200 ${
-                  subscription.is_trial ? 'flex-1 text-on-warning' : 'text-dark-50/50'
+                  subscription.is_trial ? 'flex-1' : 'text-dark-50/50'
                 }`}
                 style={
                   subscription.is_trial
                     ? {
                         background: accent.gradient,
-              color: accent.onColor,
+                    color: accent.onColor,
                         boxShadow: `0 4px 20px rgba(${accent.rgb},0.2)`,
                       }
                     : {
