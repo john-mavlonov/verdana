@@ -151,7 +151,7 @@ export default function Subscriptions() {
             <h1 className="video-readable-heading truncate text-xl font-bold" style={{ color: g.text }}>
               {t('subscriptions.title', 'Мои подписки')}
             </h1>
-            <p className="mt-1 text-xs text-dark-400">{t('subscriptions.description')}</p>
+            <p className="mt-1 text-xs text-dark-100">{t('subscriptions.description')}</p>
           </div>
         </div>
         {/* «+ Купить ещё» — только если уже есть платная активная подписка */}

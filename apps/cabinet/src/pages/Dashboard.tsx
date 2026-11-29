@@ -307,9 +307,6 @@ export default function Dashboard() {
         <h1 className="video-readable-heading text-2xl font-bold text-dark-50 sm:text-3xl">
           {userName ? t('dashboard.welcome', { name: userName }) : t('dashboard.welcomeNoName')}
         </h1>
-        <div className="mt-1 flex flex-wrap items-center gap-2">
-          <p className="video-readable-muted text-dark-400">{t('dashboard.yourSubscription')}</p>
-        </div>
       </div>
 
       {/* Pending Gift Activations */}
@@ -324,7 +321,7 @@ export default function Dashboard() {
             <span className="video-readable-muted text-sm font-medium text-dark-400">
               {t('dashboard.subscriptions', 'Подписки')}
             </span>
-            <Link to="/subscriptions" className="video-readable-link text-xs text-accent-400 hover:underline">
+            <Link to="/subscriptions" className="video-readable-link text-xs text-accent-200 hover:underline">
               {t('dashboard.manageAll', 'Управление')} →
             </Link>
           </div>
