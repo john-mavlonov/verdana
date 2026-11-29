@@ -174,7 +174,7 @@ export default function TvQuickConnect({ subscriptionUrl, isLight }: Props) {
   }, [tgNative, sendToTV, showToast, onScanDecoded, t]);
 
   const inputClass = isLight
-    ? 'w-full rounded-xl border border-dark-700/60 bg-white px-4 py-3 text-center text-2xl font-bold tracking-[0.3em] uppercase text-dark-100 outline-none focus:border-accent-500 focus:ring-1 focus:ring-accent-500'
+    ? 'w-full rounded-xl border border-dark-700/60 bg-champagne-50 px-4 py-3 text-center text-2xl font-bold tracking-[0.3em] uppercase text-dark-100 outline-none focus:border-accent-500 focus:ring-1 focus:ring-accent-500'
     : 'w-full rounded-xl border border-dark-700 bg-dark-900/50 px-4 py-3 text-center text-2xl font-bold tracking-[0.3em] uppercase text-dark-100 outline-none focus:border-accent-500 focus:ring-1 focus:ring-accent-500';
 
   // Full-width buttons in the same outlined-accent language as the config blocks
