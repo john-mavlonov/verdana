@@ -45,8 +45,8 @@ report_error() {
 show_banner() {
   printf '\n%b┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓%b\n' "$COLOR_BRAND" "$COLOR_RESET"
   printf '%b┃                                                              ┃%b\n' "$COLOR_BRAND" "$COLOR_RESET"
-  printf '%b┃                    V E R D A N A                             ┃%b\n' "$COLOR_BRAND" "$COLOR_RESET"
-  printf '%b┃                  I N S T A L L E R                           ┃%b\n' "$COLOR_BRAND" "$COLOR_RESET"
+  printf '%b┃                        V E R D A N A                         ┃%b\n' "$COLOR_BRAND" "$COLOR_RESET"
+  printf '%b┃                      I N S T A L L E R                       ┃%b\n' "$COLOR_BRAND" "$COLOR_RESET"
   printf '%b┃                                                              ┃%b\n' "$COLOR_BRAND" "$COLOR_RESET"
   printf '%b┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛%b\n\n' "$COLOR_BRAND" "$COLOR_RESET"
 }
