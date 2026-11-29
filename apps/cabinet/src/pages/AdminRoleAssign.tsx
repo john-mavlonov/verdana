@@ -656,7 +656,7 @@ export default function AdminRoleAssign() {
             <button
               onClick={() => revokeMutation.mutate(revokeConfirm)}
               disabled={revokeMutation.isPending}
-              className="rounded-lg bg-error-500 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-error-600 disabled:opacity-50"
+              className="rounded-lg bg-error-500 px-4 py-2 text-sm font-medium text-on-error transition-colors hover:bg-error-600 disabled:opacity-50"
             >
               {revokeMutation.isPending
                 ? t('admin.roleAssign.confirm.revoking')
