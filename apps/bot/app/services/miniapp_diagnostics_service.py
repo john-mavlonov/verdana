@@ -115,10 +115,11 @@ async def check_miniapp_url(url: str) -> dict:
                             detail += ' (not HTML)'
                         result['checks'].append({'name': name, 'ok': ok, 'detail': detail})
                 except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as error:
+                    # aiohttp exception texts can include URL query secrets.
                     result['checks'].append({
                         'name': name,
                         'ok': False,
-                        'detail': f'{type(error).__name__}: {str(error)[:100]}',
+                        'detail': type(error).__name__,
                     })
     except (aiohttp.ClientError, OSError, asyncio.TimeoutError) as error:
         result['checks'].append({'name': 'network', 'ok': False, 'detail': type(error).__name__})
