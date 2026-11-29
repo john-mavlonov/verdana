@@ -300,11 +300,11 @@ export default function Dashboard() {
     <div className="space-y-5">
       {/* Header */}
       <div data-onboarding="welcome">
-        <h1 className="text-2xl font-bold text-dark-50 sm:text-3xl">
+        <h1 className="video-readable-heading text-2xl font-bold text-dark-50 sm:text-3xl">
           {userName ? t('dashboard.welcome', { name: userName }) : t('dashboard.welcomeNoName')}
         </h1>
         <div className="mt-1 flex flex-wrap items-center gap-2">
-          <p className="text-dark-400">{t('dashboard.yourSubscription')}</p>
+          <p className="video-readable-muted text-dark-400">{t('dashboard.yourSubscription')}</p>
         </div>
       </div>
 
@@ -317,10 +317,10 @@ export default function Dashboard() {
       {isMultiTariff && multiSubData?.subscriptions && multiSubData.subscriptions.length > 0 && (
         <div className="space-y-3">
           <div className="flex items-center justify-between px-1">
-            <span className="text-sm font-medium text-dark-400">
+            <span className="video-readable-muted text-sm font-medium text-dark-400">
               {t('dashboard.subscriptions', 'Подписки')}
             </span>
-            <Link to="/subscriptions" className="text-xs text-accent-400 hover:underline">
+            <Link to="/subscriptions" className="video-readable-link text-xs text-accent-400 hover:underline">
               {t('dashboard.manageAll', 'Управление')} →
             </Link>
           </div>
@@ -339,7 +339,7 @@ export default function Dashboard() {
           {multiSubData.subscriptions.length > 3 && (
             <Link
               to="/subscriptions"
-              className="flex w-full items-center justify-center rounded-2xl border border-dashed border-white/15 p-3 text-xs opacity-50 transition-opacity hover:opacity-80"
+              className="video-readable-secondary-action flex w-full items-center justify-center rounded-2xl border border-dashed border-white/15 p-3 text-xs opacity-50 transition-opacity hover:opacity-80"
             >
               {t('dashboard.showAll', 'Показать все')} ({multiSubData.subscriptions.length})
             </Link>
@@ -347,7 +347,7 @@ export default function Dashboard() {
           {hasActivePaid ? (
             <Link
               to="/subscription/purchase"
-              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-accent-500/15 p-3.5 text-sm font-medium text-accent-400 transition-all hover:bg-accent-500/25"
+              className="video-readable-secondary-action flex w-full items-center justify-center gap-2 rounded-2xl bg-accent-500/15 p-3.5 text-sm font-medium text-accent-400 transition-all hover:bg-accent-500/25"
             >
               <span className="text-base">+</span>{' '}
               {t('subscriptions.buyAnother', 'Купить ещё тариф')}
