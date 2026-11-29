@@ -154,7 +154,7 @@ function CabinetCredentialsState({
         onClick={handleGoToCabinet}
         disabled={isLoggingIn}
         className={cn(
-          'flex w-full items-center justify-center gap-2 rounded-xl px-6 py-3 text-sm font-medium text-white transition-colors',
+          'flex w-full items-center justify-center gap-2 rounded-xl px-6 py-3 text-sm font-medium text-on-accent transition-colors',
           isLoggingIn ? 'cursor-not-allowed bg-accent-500/50' : 'bg-accent-500 hover:bg-accent-400',
         )}
       >
@@ -388,7 +388,7 @@ function PendingActivationState({
           onClick={onActivate}
           disabled={isActivating}
           className={cn(
-            'flex items-center justify-center gap-2 rounded-xl px-6 py-3 text-sm font-medium text-white transition-colors',
+            'flex items-center justify-center gap-2 rounded-xl px-6 py-3 text-sm font-medium text-on-accent transition-colors',
             isActivating
               ? 'cursor-not-allowed bg-accent-500/50'
               : 'bg-accent-500 hover:bg-accent-400',
