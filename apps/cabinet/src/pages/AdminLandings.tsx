@@ -413,7 +413,7 @@ export default function AdminLandings() {
             <button
               onClick={handleSaveOrder}
               disabled={saveOrderMutation.isPending}
-              className="flex items-center gap-2 rounded-lg bg-success-500 px-4 py-2 text-white transition-colors hover:bg-success-600"
+              className="flex items-center gap-2 rounded-lg bg-success-500 px-4 py-2 text-on-success transition-colors hover:bg-success-600"
             >
               {saveOrderMutation.isPending ? (
                 <div className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
