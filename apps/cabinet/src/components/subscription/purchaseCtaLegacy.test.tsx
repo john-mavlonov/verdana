@@ -156,3 +156,31 @@ describe('подписка с тарифом', () => {
     expect(screen.queryByRole('link', { name: 'subscription.switchTariff.title' })).toBeNull();
   });
 });
+
+describe('operator-controlled actions', () => {
+  it('hides purchase actions when the catalog contains no purchasable plan', async () => {
+    const Cta = (await import('./PurchaseCTAButton')).default;
+    render(
+      <MemoryRouter>
+        <Cta subscription={null} isMultiTariff isTariffsMode canBuyPlans={false} />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it('keeps renewal but hides tariff switch when admin disables switch policy', async () => {
+    const Cta = (await import('./PurchaseCTAButton')).default;
+    render(
+      <MemoryRouter>
+        <Cta
+          subscription={subscription({ tariff_id: 7 })}
+          isMultiTariff
+          isTariffsMode
+          canSwitchTariff={false}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('link', { name: 'subscription.extend' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'subscription.switchTariff.title' })).toBeNull();
+  });
+});
