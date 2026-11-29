@@ -134,7 +134,8 @@ function ensureReadable(fg: Rgb, towards: Rgb, bg: Rgb, minRatio: number): Rgb {
  * Derive all primary/secondary tokens from the SAME normalized foreground.
  */
 function readablePrimaryText(text: Rgb, surface: Rgb): Rgb {
-  const minimum = 5.0;
+  // Preserve operator colors verbatim whenever they meet WCAG AA.
+  const minimum = 4.5;
   if (contrastRatio(text, surface) >= minimum) return text;
   const target = contrastRatio(WHITE, surface) >= contrastRatio({ r: 0, g: 0, b: 0 }, surface)
     ? WHITE
