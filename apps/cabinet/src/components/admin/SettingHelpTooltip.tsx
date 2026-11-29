@@ -55,17 +55,18 @@ export function SettingHelpTooltip({ setting, displayName }: SettingHelpTooltipP
         aria-expanded={open}
         aria-label={t('admin.settings.helpFor', { name: displayName })}
         onClick={() => setOpen(true)}
-        className="flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-lg text-dark-400 transition-colors hover:bg-dark-700/60 hover:text-accent-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
+        className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-dark-400 transition-colors hover:bg-dark-700/60 hover:text-accent-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
       >
         <InfoIcon className="h-[18px] w-[18px]" />
       </button>
       <DialogContent
         id={helpId}
         aria-describedby={`${helpId}-description`}
-        className="!max-h-[min(90dvh,780px)] !w-[calc(100vw-1.5rem)] !max-w-lg overflow-y-auto !p-5 sm:!p-6"
+        className="!fixed !inset-x-0 !bottom-0 !top-auto !left-0 !max-h-[calc(100dvh-env(safe-area-inset-top)-8px)] !w-full !max-w-none !translate-x-0 !translate-y-0 !overflow-y-auto !overscroll-contain !rounded-b-none !rounded-t-2xl !border-x-0 !border-b-0 !p-0 sm:!inset-x-auto sm:!bottom-auto sm:!left-1/2 sm:!top-1/2 sm:!max-h-[min(88dvh,780px)] sm:!w-[calc(100vw-2rem)] sm:!max-w-lg sm:!-translate-x-1/2 sm:!-translate-y-1/2 sm:!rounded-xl sm:!border sm:!p-0"
       >
-        <div className="space-y-5 pr-5">
-          <div className="space-y-2">
+        <div className="min-w-0 space-y-5 px-4 pb-[max(18px,env(safe-area-inset-bottom))] pt-5 sm:px-6 sm:py-6">
+          <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-dark-500/60 sm:hidden" aria-hidden="true" />
+          <div className="space-y-2 pr-9">
             <DialogTitle className="pr-3 text-lg leading-tight">{displayName}</DialogTitle>
             <code className="block break-all font-mono text-[11px] text-dark-500">{setting.key}</code>
             <DialogDescription id={`${helpId}-description`} className="whitespace-pre-line text-sm leading-6 text-dark-200">
@@ -109,6 +110,12 @@ export function SettingHelpTooltip({ setting, displayName }: SettingHelpTooltipP
           <p className="border-t border-dark-700/50 pt-3 text-xs leading-5 text-dark-500">
             Изменение сохраняется в настройках бота. Если параметр зависит от другого, сначала проверьте его значение.
           </p>
+          <div className="sticky bottom-0 -mx-4 border-t border-dark-700/40 bg-dark-900/95 px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))] backdrop-blur-md sm:-mx-6 sm:px-6">
+            <button type="button" onClick={() => setOpen(false)}
+              className="flex min-h-11 w-full items-center justify-center rounded-xl bg-accent-500 px-4 text-sm font-semibold text-on-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-400">
+              {t('common.close', 'Закрыть')}
+            </button>
+          </div>
         </div>
       </DialogContent>
     </Dialog>
