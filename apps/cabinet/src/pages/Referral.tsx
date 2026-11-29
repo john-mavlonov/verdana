@@ -673,7 +673,7 @@ export default function Referral() {
     <div className="space-y-6">
       <div className="flex items-center gap-3">
         <WebBackButton to="/" />
-        <h1 className="text-2xl font-bold text-dark-50 sm:text-3xl">{t('referral.title')}</h1>
+        <h1 className="video-readable-heading text-2xl font-bold text-dark-50 sm:text-3xl">{t('referral.title')}</h1>
       </div>
 
       {/* Stats Cards */}
