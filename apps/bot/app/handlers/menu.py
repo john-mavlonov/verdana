@@ -24,6 +24,7 @@ from app.keyboards.inline import (
     get_language_selection_keyboard,
     get_main_menu_keyboard_async,
 )
+from app.localization.main_menu import render_menu_frame, subscription_rows
 from app.localization.texts import get_rules, get_texts
 from app.services.faq_service import FaqService
 from app.services.main_menu_button_service import MainMenuButtonService
@@ -44,14 +45,12 @@ from app.utils.promo_offer import (
     get_user_active_promo_discount_percent,
 )
 from app.utils.rich_menu import try_edit_rich_main_menu
-from app.utils.subscription_time import local_days_until
 from app.utils.telegram_html import (
     html_to_telegram,
     info_page_faq_to_telegram,
     split_telegram_text,
     stored_html_to_telegram_pages,
 )
-from app.utils.timezone import format_local_datetime
 
 
 logger = structlog.get_logger(__name__)
@@ -1255,193 +1254,45 @@ async def handle_back_to_menu(callback: types.CallbackQuery, state: FSMContext, 
     await callback.answer()
 
 
-def _get_subscription_status(user: User, texts, is_daily_tariff: bool = False) -> str:
-    subscription = getattr(user, 'subscription', None)
-    if not subscription:
-        return texts.t('SUB_STATUS_NONE', '❌ Отсутствует')
-
-    current_time = datetime.now(UTC)
-    actual_status = (subscription.actual_status or '').lower()
-    end_date = getattr(subscription, 'end_date', None)
-    end_date_text = format_local_datetime(end_date, '%d.%m.%Y') if end_date else None
-    # Календарные дни в зоне оператора: «завтра» = дата окончания завтра,
-    # а не «осталось меньше двух суток» (целая часть суток давала «завтра» при 1 д 23 ч).
-    days_left = local_days_until(subscription.end_date, current_time)
-
-    if actual_status == 'pending':
-        return texts.t('SUBSCRIPTION_NONE', '❌ Нет активной подписки')
-
-    if actual_status == 'disabled':
-        return texts.t('SUB_STATUS_DISABLED', '⚫ Отключена')
-
-    if actual_status == 'limited':
-        return texts.t('SUB_STATUS_LIMITED', '⚠️ Трафик исчерпан')
-
-    if actual_status == 'expired':
-        return texts.t(
-            'SUB_STATUS_EXPIRED',
-            '🔴 Истекла\n📅 {end_date}',
-        ).format(end_date=end_date_text or '—')
-
-    is_trial_subscription = getattr(subscription, 'is_trial', False)
-
-    is_trial_like_status = actual_status == 'trial' or (is_trial_subscription and actual_status in {'active', 'trial'})
-
-    if is_trial_like_status:
-        if days_left > 1 and end_date_text:
-            return texts.t(
-                'SUB_STATUS_TRIAL_ACTIVE',
-                '🎁 Тестовая подписка\n📅 до {end_date} ({days} дн.)',
-            ).format(
-                end_date=end_date_text,
-                days=days_left,
-            )
-        if days_left == 1:
-            return texts.t(
-                'SUB_STATUS_TRIAL_TOMORROW',
-                '🎁 Тестовая подписка\n⚠️ истекает завтра!',
-            )
-        return texts.t(
-            'SUB_STATUS_TRIAL_TODAY',
-            '🎁 Тестовая подписка\n⚠️ истекает сегодня!',
-        )
-
-    if actual_status == 'active':
-        # Для суточных тарифов не показываем предупреждение об истечении
-        if is_daily_tariff:
-            return texts.t('SUB_STATUS_DAILY_ACTIVE', '💎 Активна')
-
-        if days_left > 7 and end_date_text:
-            return texts.t(
-                'SUB_STATUS_ACTIVE_LONG',
-                '💎 Активна\n📅 до {end_date} ({days} дн.)',
-            ).format(
-                end_date=end_date_text,
-                days=days_left,
-            )
-        if days_left > 1:
-            return texts.t(
-                'SUB_STATUS_ACTIVE_FEW_DAYS',
-                '💎 Активна\n⚠️ истекает через {days} дн.',
-            ).format(days=days_left)
-        if days_left == 1:
-            return texts.t(
-                'SUB_STATUS_ACTIVE_TOMORROW',
-                '💎 Активна\n⚠️ истекает завтра!',
-            )
-        return texts.t(
-            'SUB_STATUS_ACTIVE_TODAY',
-            '💎 Активна\n⚠️ истекает сегодня!',
-        )
-
-    return texts.t('SUB_STATUS_UNKNOWN', '❓ Неизвестно')
-
-
 def _insert_random_message(base_text: str, random_message: str, action_prompt: str) -> str:
     if not random_message:
         return base_text
 
     prompt = action_prompt or ''
     if prompt and prompt in base_text:
-        parts = base_text.split(prompt, 1)
-        if len(parts) == 2:
-            return f'{parts[0]}\n{random_message}\n\n{prompt}{parts[1]}'
-        return base_text.replace(prompt, f'\n{random_message}\n\n{prompt}', 1)
+        before_prompt, after_prompt = base_text.rsplit(prompt, 1)
+        return f'{before_prompt}\n{random_message}\n\n{prompt}{after_prompt}'
 
     return f'{base_text}\n\n{random_message}'
 
 
-async def _get_multi_tariff_status(user, texts, db: AsyncSession) -> tuple[str, str]:
-    """Build subscription status text and tariff block for multi-tariff mode.
-
-    Returns (subscription_status, tariff_info_block).
-    """
-    from app.database.crud.subscription import get_all_subscriptions_by_user_id
-
-    subscriptions = await get_all_subscriptions_by_user_id(db, user.id)
-    # Неоплаченные черновики триала не показываем как существующую подписку
-    subscriptions = [sub for sub in subscriptions if not getattr(sub, 'is_pending_trial', False)]
-
-    if not subscriptions:
-        return texts.t('SUB_STATUS_NONE', '❌ Отсутствует'), ''
-
-    current_time = datetime.now(UTC)
-    lines: list[str] = []
-    for sub in subscriptions:
-        tariff_name = html.escape(sub.tariff.name) if sub.tariff else 'Подписка'
-        actual = sub.actual_status
-
-        if actual in ('active', 'trial'):
-            emoji = '🟢'
-        elif actual == 'limited':
-            emoji = '🟡'
-        else:
-            emoji = '🔴'
-
-        if actual == 'expired':
-            status_suffix = ' — истекла'
-        elif actual == 'disabled':
-            status_suffix = ' — отключена'
-        elif actual == 'limited':
-            status_suffix = ' — лимит трафика'
-        elif sub.end_date and sub.end_date > current_time:
-            days_left = local_days_until(sub.end_date, current_time)
-            end_str = format_local_datetime(sub.end_date, '%d.%m.%Y')
-            status_suffix = f' — до {end_str} ({days_left} дн.)'
-        else:
-            status_suffix = ''
-
-        lines.append(f'{emoji} <b>{tariff_name}</b>{status_suffix}')
-
-    status_text = '\n<blockquote>' + '\n'.join(lines) + '</blockquote>'
-    return status_text, ''
-
-
 async def get_main_menu_text(user, texts, db: AsyncSession):
-    from app.config import settings
-
-    # Multi-tariff: show summary of all subscriptions
+    current_time = datetime.now(UTC)
     if settings.is_multi_tariff_enabled():
-        subscriptions_status, tariff_info_block = await _get_multi_tariff_status(user, texts, db)
+        from app.database.crud.subscription import get_all_subscriptions_by_user_id
 
-        base_text = texts.MAIN_MENU.format(
-            user_name=html.escape(user.full_name or ''),
-            subscription_status=subscriptions_status,
-        )
-
-        if tariff_info_block:
-            action_prompt_text = texts.t('MAIN_MENU_ACTION_PROMPT', 'Выберите действие:')
-            if action_prompt_text in base_text:
-                base_text = base_text.replace(action_prompt_text, f'{tariff_info_block}\n\n{action_prompt_text}')
+        subscriptions = await get_all_subscriptions_by_user_id(db, user.id)
+        cards = [
+            subscription_rows(sub, texts, sub.tariff, now=current_time)
+            for sub in subscriptions
+            if not sub.is_pending_trial
+        ]
     else:
-        # Single-tariff mode: legacy behavior
-        tariff = None
-        is_daily_tariff = False
-        tariff_info_block = ''
-
         subscription = getattr(user, 'subscription', None)
+        tariff = None
         if settings.is_tariffs_mode() and subscription and subscription.tariff_id:
             try:
                 from app.database.crud.tariff import get_tariff_by_id
 
                 tariff = await get_tariff_by_id(db, subscription.tariff_id)
-                if tariff:
-                    is_daily_tariff = getattr(tariff, 'is_daily', False)
-                    tariff_info_block = f'\n📦 Тариф: {html.escape(tariff.name)}'
-            except Exception as e:
-                logger.debug('Не удалось загрузить тариф для главного меню', error=e)
-
-        base_text = texts.MAIN_MENU.format(
-            user_name=html.escape(user.full_name or ''),
-            subscription_status=_get_subscription_status(user, texts, is_daily_tariff),
-        )
-
-        if tariff_info_block:
-            action_prompt_text = texts.t('MAIN_MENU_ACTION_PROMPT', 'Выберите действие:')
-            if action_prompt_text in base_text:
-                base_text = base_text.replace(action_prompt_text, f'{tariff_info_block}\n\n{action_prompt_text}')
+            except Exception as error:
+                logger.debug('Не удалось загрузить тариф для главного меню', error=error)
+        cards = [subscription_rows(subscription, texts, tariff, now=current_time)]
 
     action_prompt = texts.t('MAIN_MENU_ACTION_PROMPT', 'Выберите действие:')
+    user_name = html.escape(' '.join((user.full_name or '').splitlines()))
+    base_text = render_menu_frame(user_name, cards or [subscription_rows(None, texts)])
+    base_text = f'{base_text}\n\n{action_prompt}'
 
     info_sections: list[str] = []
 

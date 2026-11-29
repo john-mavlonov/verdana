@@ -93,9 +93,6 @@ class PremiumEmojiTexts(DummyTexts):
 
     def t(self, key, default=None):
         decorated = {
-            'MAIN_MENU_RICH_SUBSCRIPTION_HEADING': f'{self._emoji("📱")} Подписка',
-            # многострочный шаблон со .format-плейсхолдерами — как в реальных текстах
-            'SUB_STATUS_ACTIVE_LONG': f'{self._emoji("💎")} Активна\n📅 до {{end_date}} ({{days}} дн.)',
             'MAIN_MENU_RICH_DEVICES': f'{self._emoji("📱")} Устройства: {{devices}}',
             'MAIN_MENU_RICH_BALANCE': f'{self._emoji("💰")} Баланс: {{balance}}',
             'MAIN_MENU_ACTION_PROMPT': f'{self._emoji("👇")} Выберите действие:',
@@ -135,9 +132,9 @@ async def test_builder_keeps_premium_emoji_from_operator_texts(monkeypatch):
     html_out = await rich_menu.build_main_menu_rich_html(user, PremiumEmojiTexts(), AsyncMock())
 
     assert '&lt;tg-emoji' not in html_out, 'тег премиум-эмодзи ушёл клиенту экранированным'
-    # заголовок, статус, устройства, баланс, футер
-    assert html_out.count(f'<tg-emoji emoji-id="{PremiumEmojiTexts.EMOJI_ID}">') == 5
-    for fragment in ('Подписка', 'Активна', 'Устройства:', 'Баланс:', 'Выберите действие:'):
+    # устройства, баланс, футер
+    assert html_out.count(f'<tg-emoji emoji-id="{PremiumEmojiTexts.EMOJI_ID}">') == 3
+    for fragment in ('Активная подписка', 'Устройства:', 'Баланс:', 'Выберите действие:'):
         assert fragment in html_out
     # плейсхолдеры шаблонов по-прежнему подставляются
     assert '{balance}' not in html_out
@@ -190,7 +187,7 @@ async def test_unlimited_devices_in_multi_tariff_table(monkeypatch):
     subscription.device_limit = 0
 
     async def fake_get_all(db, user_id):
-        return [subscription]
+        return [subscription, _make_subscription(datetime.now(UTC), status='expired', days_left=-3)]
 
     monkeypatch.setattr(rich_menu, 'get_all_subscriptions_by_user_id', fake_get_all)
 
@@ -215,7 +212,7 @@ async def test_builder_single_subscription_structure(monkeypatch):
     assert 'Егор &lt;script&gt;' in html_out
     assert '<script>' not in html_out
     # Структура: заголовок, блок подписки, баланс, футер
-    assert html_out.startswith('<h4>')
+    assert html_out.startswith('<p>╔═══')
     assert '<blockquote>' in html_out
     assert '<footer>' in html_out
     # Дата окончания — через tg-time с relative-форматом и unix конца подписки
@@ -245,7 +242,7 @@ async def test_builder_links_username_used_instead_of_name(monkeypatch):
 
     html_out = await rich_menu.build_main_menu_rich_html(user, DummyTexts(), AsyncMock())
 
-    assert html_out.startswith('<h4>👤 <a href="https://t.me/durov">@durov</a></h4>')
+    assert '║\u00a0\u00a0<a href="https://t.me/durov">@durov</a><br>' in html_out
 
 
 async def test_builder_keeps_plain_name_when_user_has_one(monkeypatch):
@@ -261,7 +258,7 @@ async def test_builder_keeps_plain_name_when_user_has_one(monkeypatch):
 
     html_out = await rich_menu.build_main_menu_rich_html(user, DummyTexts(), AsyncMock())
 
-    assert html_out.startswith('<h4>👤 Егор &lt;script&gt;</h4>')
+    assert '║\u00a0\u00a0Егор &lt;script&gt;<br>' in html_out
     assert 't.me/durov' not in html_out
 
 
@@ -280,7 +277,7 @@ async def test_builder_survives_user_without_username_attribute(monkeypatch):
 
     html_out = await rich_menu.build_main_menu_rich_html(user, DummyTexts(), AsyncMock())
 
-    assert html_out.startswith('<h4>👤 Егор &lt;script&gt;</h4>')
+    assert '║\u00a0\u00a0Егор &lt;script&gt;<br>' in html_out
 
 
 async def test_builder_multi_tariff_table(monkeypatch):
@@ -314,7 +311,7 @@ async def test_builder_without_subscription(monkeypatch):
     user = _make_user(None)
     html_out = await rich_menu.build_main_menu_rich_html(user, DummyTexts(), AsyncMock())
 
-    assert '❌ Отсутствует' in html_out
+    assert '◉ Нет активной подписки' in html_out
     assert '<footer>' in html_out
 
 
@@ -525,7 +522,7 @@ async def test_try_send_happy_path_sends_rich_message(monkeypatch):
     kwargs = bot.send_rich_message.await_args.kwargs
     assert kwargs['chat_id'] == 100
     assert kwargs['reply_markup'] is keyboard
-    assert '<h4>' in kwargs['rich_message'].html
+    assert '╔═══' in kwargs['rich_message'].html
     assert '<footer>' in kwargs['rich_message'].html
     assert kwargs['rich_message'].skip_entity_detection is True
 
@@ -787,7 +784,7 @@ async def test_usage_row_in_multi_tariff_table(monkeypatch):
     active = _make_subscription(now)
 
     async def fake_get_all(db, user_id):
-        return [active]
+        return [active, _make_subscription(now, status='expired', days_left=-3)]
 
     monkeypatch.setattr(rich_menu, 'get_all_subscriptions_by_user_id', fake_get_all)
 
@@ -920,7 +917,7 @@ async def test_logo_can_be_disabled_explicitly(monkeypatch, tmp_path, value):
     html_out = await rich_menu.build_main_menu_rich_html(_make_user(None), DummyTexts(), AsyncMock())
 
     assert '<img' not in html_out
-    assert html_out.startswith('<h4>')  # меню собралось, просто без шапки
+    assert html_out.startswith('<p>╔═══')
 
 
 async def test_non_http_logo_value_disables_logo_instead_of_breaking_menu(monkeypatch, tmp_path):
@@ -1112,8 +1109,8 @@ async def test_multiple_subscriptions_collapse_into_details(monkeypatch):
     assert '<h6>' not in html_out
 
 
-async def test_single_multi_tariff_subscription_stays_expanded(monkeypatch):
-    """Одна подписка — обычный заголовок и таблица без сворачивания."""
+async def test_single_multi_tariff_subscription_uses_the_frame(monkeypatch):
+    """Одна подписка отображается в рамке и в мультитарифном режиме."""
     _patch_content_sources(monkeypatch)
     monkeypatch.setattr(type(settings), 'is_multi_tariff_enabled', lambda self: True)
 
@@ -1127,7 +1124,8 @@ async def test_single_multi_tariff_subscription_stays_expanded(monkeypatch):
 
     html_out = await rich_menu.build_main_menu_rich_html(_make_user(sub), DummyTexts(), AsyncMock())
 
-    assert '<h6>📱 Подписки</h6>' in html_out
+    assert '⌬ Тариф: Стандарт' in html_out
+    assert '<table' not in html_out
     assert '<details><summary>' not in html_out
 
 
@@ -1252,7 +1250,7 @@ async def test_far_future_end_date_in_table_renders_without_tg_time(monkeypatch)
     eternal.end_date = datetime(2099, 12, 31, 12, 0, tzinfo=UTC)
 
     async def fake_get_all(db, user_id):
-        return [eternal]
+        return [eternal, SimpleNamespace(**(vars(eternal) | {'id': 8}))]
 
     monkeypatch.setattr(rich_menu, 'get_all_subscriptions_by_user_id', fake_get_all)
 
@@ -1278,7 +1276,7 @@ async def test_multi_year_subscription_renders_without_tg_time(monkeypatch):
     long_sub.end_date = now + timedelta(days=4 * 365)
 
     async def fake_get_all(db, user_id):
-        return [long_sub]
+        return [long_sub, SimpleNamespace(**(vars(long_sub) | {'id': 8}))]
 
     monkeypatch.setattr(rich_menu, 'get_all_subscriptions_by_user_id', fake_get_all)
 

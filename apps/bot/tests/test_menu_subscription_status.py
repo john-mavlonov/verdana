@@ -1,86 +1,86 @@
-from datetime import UTC, datetime, timedelta
-from unittest.mock import MagicMock
+from datetime import UTC, datetime
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 
-from app.handlers.menu import _get_subscription_status
+from app.localization.main_menu import LABELS, render_menu_frame, subscription_rows
 from tests.fixtures.local_day import reset_local_timezone_cache, use_timezone  # noqa: F401
 
 
-class DummyTexts:
-    def t(self, key: str, default: str):  # pragma: no cover - simple stub
-        return default
+NOW = datetime(2026, 11, 21, 11, 21, tzinfo=UTC)
 
 
-def _build_user_with_subscription(actual_status: str, is_trial: bool, days_left: int):
-    subscription = MagicMock()
-    subscription.actual_status = actual_status
-    subscription.is_trial = is_trial
-    subscription.end_date = datetime.now(UTC) + timedelta(days=days_left, hours=1)
-
-    user = MagicMock()
-    user.subscription = subscription
-    return user
+def make_subscription(end_date, *, status='active', is_trial=True):
+    return SimpleNamespace(actual_status=status, is_trial=is_trial, end_date=end_date)
 
 
-def test_get_subscription_status_marks_trial_as_trial():
-    texts = DummyTexts()
-    user = _build_user_with_subscription(actual_status='active', is_trial=True, days_left=5)
-
-    status_text = _get_subscription_status(user, texts)
-
-    assert 'Тестовая подписка' in status_text
-    assert 'Активна' not in status_text
-
-
-# Жалоба 4.12.0: 16.09 14:21 МСК, подписка до 18.09 14:17 МСК — меню писало
-# «истекает завтра». Неполные сутки отбрасывались, единица читалась как «завтра».
-_COMPLAINT_NOW = datetime(2026, 9, 16, 11, 21, tzinfo=UTC)
-
-
-class _FrozenDatetime(datetime):
-    @classmethod
-    def now(cls, tz=None):
-        return _COMPLAINT_NOW if tz is not None else _COMPLAINT_NOW.replace(tzinfo=None)
-
-
-@pytest.fixture
-def complaint_clock(monkeypatch, reset_local_timezone_cache):
+@pytest.fixture(autouse=True)
+def operator_timezone(monkeypatch, reset_local_timezone_cache):
     use_timezone(monkeypatch, 'Europe/Moscow')
-    monkeypatch.setattr('app.handlers.menu.datetime', _FrozenDatetime)
 
 
-def _user_ending_at(end_date: datetime, *, is_trial: bool = False):
-    subscription = MagicMock()
-    subscription.actual_status = 'active'
-    subscription.is_trial = is_trial
-    subscription.end_date = end_date
-    user = MagicMock()
-    user.subscription = subscription
-    return user
+def test_trial_menu_matches_requested_layout():
+    sub = make_subscription(datetime(2026, 11, 23, 11, 17, tzinfo=UTC))
+    tariff = SimpleNamespace(name='START', is_daily=False)
+    frame = render_menu_frame('John', [subscription_rows(sub, SimpleNamespace(language='ru'), tariff, now=NOW)])
+
+    assert frame == (
+        '╔═══ ❖ 𝕍𝔼ℝ𝔻𝔸ℕ𝔸 ═════\n'
+        '║  John\n'
+        '╠══════════════\n'
+        '║\n'
+        '║  ◉ Тестовая подписка\n'
+        '║\n'
+        '║  ⌬ Тариф: START\n'
+        '║  ▦ До: 23.11.2026\n'
+        '║  ◴ Осталось: 2 дн.\n'
+        '║\n'
+        '╚════════════════════'
+    )
 
 
-@pytest.mark.usefixtures('complaint_clock')
-@pytest.mark.parametrize('is_trial', [False, True])
-def test_almost_two_days_left_is_not_tomorrow(is_trial):
-    user = _user_ending_at(datetime(2026, 9, 18, 11, 17, tzinfo=UTC), is_trial=is_trial)
+@pytest.mark.parametrize(
+    ('end_date', 'expected_days'),
+    [
+        (datetime(2026, 11, 21, 20, 0, tzinfo=UTC), 0),
+        (datetime(2026, 11, 21, 22, 0, tzinfo=UTC), 1),
+    ],
+)
+def test_remaining_uses_calendar_days_in_operator_timezone(end_date, expected_days):
+    sub = make_subscription(end_date, is_trial=False)
+    rows = subscription_rows(sub, SimpleNamespace(language='ru'), now=NOW)
 
-    status_text = _get_subscription_status(user, DummyTexts())
-
-    assert 'завтра' not in status_text
-    assert '2 дн.' in status_text
-
-
-@pytest.mark.usefixtures('complaint_clock')
-def test_two_hours_past_local_midnight_is_tomorrow():
-    # Сейчас 16.09 14:21 МСК, конец 17.09 01:00 МСК — меньше суток, но уже завтра.
-    user = _user_ending_at(datetime(2026, 9, 16, 22, 0, tzinfo=UTC))
-
-    assert 'истекает завтра' in _get_subscription_status(user, DummyTexts())
+    assert f'◴ Осталось: {expected_days} дн.' in rows
 
 
-@pytest.mark.usefixtures('complaint_clock')
-def test_later_today_is_today():
-    user = _user_ending_at(datetime(2026, 9, 16, 20, 0, tzinfo=UTC))  # 23:00 МСК
+@pytest.mark.parametrize('language', list(LABELS))
+def test_empty_menu_uses_the_selected_locale(language):
+    rows = subscription_rows(None, SimpleNamespace(language=language))
 
-    assert 'истекает сегодня' in _get_subscription_status(user, DummyTexts())
+    assert rows == [f'◉ {LABELS[language]["none"]}']
+
+
+def test_tariff_html_is_escaped_and_expired_subscription_has_no_remaining_row():
+    sub = make_subscription(datetime(2026, 11, 20, 11, 17, tzinfo=UTC), status='expired')
+    rows = subscription_rows(sub, SimpleNamespace(language='en'), SimpleNamespace(name='A<b> & B'), now=NOW)
+
+    assert rows == ['◉ Subscription expired', '', '⌬ Plan: A&lt;b&gt; &amp; B', '▦ Until: 20.11.2026']
+
+
+@pytest.mark.asyncio
+async def test_classic_menu_keeps_hints_and_random_text_after_the_frame(monkeypatch):
+    from app.handlers import menu
+    from app.localization.texts import get_texts
+
+    monkeypatch.setattr(type(menu.settings), 'is_multi_tariff_enabled', lambda self: False)
+    monkeypatch.setattr(menu, 'build_promo_offer_hint', AsyncMock(return_value='Промо'))
+    monkeypatch.setattr(menu, 'build_test_access_hint', AsyncMock(return_value='Тестовый доступ'))
+    monkeypatch.setattr(menu, 'get_random_active_message', AsyncMock(return_value='Сообщение'))
+    user = SimpleNamespace(full_name='Выберите действие: <John>', subscription=None)
+
+    body = await menu.get_main_menu_text(user, get_texts('ru'), AsyncMock())
+
+    assert '║  Выберите действие: &lt;John&gt;' in body
+    assert body.index('╚') < body.index('Промо') < body.index('Тестовый доступ') < body.index('Сообщение')
+    assert body.endswith('Выберите действие:')

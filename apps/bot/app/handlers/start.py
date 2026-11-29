@@ -3029,24 +3029,6 @@ async def complete_registration(message: types.Message, state: FSMContext, db: A
     logger.info('✅ Регистрация завершена для пользователя', telegram_id=user.telegram_id)
 
 
-def _get_subscription_status_simple(texts):
-    return texts.t('SUBSCRIPTION_NONE', 'Нет активной подписки')
-
-
-def _insert_random_message(base_text: str, random_message: str, action_prompt: str) -> str:
-    if not random_message:
-        return base_text
-
-    prompt = action_prompt or ''
-    if prompt and prompt in base_text:
-        parts = base_text.split(prompt, 1)
-        if len(parts) == 2:
-            return f'{parts[0]}\n{random_message}\n\n{prompt}{parts[1]}'
-        return base_text.replace(prompt, f'\n{random_message}\n\n{prompt}', 1)
-
-    return f'{base_text}\n\n{random_message}'
-
-
 def get_referral_code_keyboard(language: str):
     from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
@@ -3059,22 +3041,20 @@ def get_referral_code_keyboard(language: str):
 
 
 async def get_main_menu_text(user, texts, db: AsyncSession):
-    # Single source of truth: delegate to the menu handler's builder so /start
-    # renders the SAME subscription block as "back to menu" — including the
-    # multi-tariff format (🟢 <tariff> — до …). Previously this had its own
-    # stale formatter, so /start showed the legacy "💎 Активна" status until the
-    # user navigated away and back. See app/handlers/menu.py get_main_menu_text.
+    # Use the same subscription card for /start and "back to menu".
     from app.handlers.menu import get_main_menu_text as build_menu_text
 
     return await build_menu_text(user, texts, db)
 
 
 async def get_main_menu_text_simple(user_name, texts, db: AsyncSession):
-    base_text = texts.MAIN_MENU.format(
-        user_name=html.escape(user_name or ''), subscription_status=_get_subscription_status_simple(texts)
-    )
+    from app.handlers.menu import _insert_random_message
+    from app.localization.main_menu import render_menu_frame, subscription_rows
 
     action_prompt = texts.t('MAIN_MENU_ACTION_PROMPT', 'Выберите действие:')
+    name = html.escape(' '.join((user_name or '').splitlines()))
+    frame = render_menu_frame(name, [subscription_rows(None, texts)])
+    base_text = f'{frame}\n\n{action_prompt}'
 
     try:
         random_message = await get_random_active_message(db)

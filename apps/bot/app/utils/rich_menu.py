@@ -45,6 +45,7 @@ from app.database.crud.subscription import get_all_subscriptions_by_user_id
 from app.database.crud.tariff import get_tariff_by_id
 from app.database.crud.user_message import get_random_active_message
 from app.database.models import User
+from app.localization.main_menu import render_menu_frame, subscription_rows
 from app.localization.texts import Texts
 from app.utils.cache import cache
 from app.utils.formatters import format_username_link
@@ -494,32 +495,9 @@ def _build_subscriptions_table(subscriptions, texts) -> str:
     return f'<table bordered striped>{"".join(rows)}</table>'
 
 
-async def _build_single_subscription_block(user: User, texts, db: AsyncSession) -> str:
-    # Статусные строки берём из того же builder-а, что и классическое меню, —
-    # единый источник правды для формулировок (см. tests/test_start_menu_text_consistency.py).
-    from app.handlers.menu import _get_subscription_status
-
-    subscription = getattr(user, 'subscription', None)
-    if not subscription:
-        return f'<p>{_rich_text(texts.t("SUB_STATUS_NONE", "❌ Отсутствует"))}</p>'
-
-    is_daily_tariff = False
-    tariff_line = ''
-    if settings.is_tariffs_mode() and subscription.tariff_id:
-        try:
-            tariff = await get_tariff_by_id(db, subscription.tariff_id)
-        except Exception as error:
-            tariff = None
-            logger.debug('Не удалось загрузить тариф для rich-меню', error=str(error))
-        if tariff:
-            is_daily_tariff = bool(getattr(tariff, 'is_daily', False))
-            tariff_template = texts.t('MAIN_MENU_RICH_TARIFF', '📦 Тариф: {tariff}')
-            tariff_line = _rich_text(tariff_template).replace('{tariff}', f'<b>{html.escape(tariff.name)}</b>')
-
-    status_text = _get_subscription_status(user, texts, is_daily_tariff)
-    lines = [_rich_text(line) for line in status_text.split('\n') if line.strip()]
-    if tariff_line:
-        lines.append(tariff_line)
+def _build_subscription_details(subscription, texts, tariff) -> str:
+    is_daily_tariff = bool(getattr(tariff, 'is_daily', False)) and not getattr(subscription, 'is_trial', False)
+    lines: list[str] = []
 
     current_time = datetime.now(UTC)
     end_date = getattr(subscription, 'end_date', None)
@@ -553,7 +531,7 @@ async def _build_single_subscription_block(user: User, texts, db: AsyncSession) 
         if renew_link:
             lines.append(renew_link)
 
-    return '<blockquote>' + '<br>'.join(lines) + '</blockquote>'
+    return '<blockquote>' + '<br>'.join(lines) + '</blockquote>' if lines else ''
 
 
 async def build_main_menu_rich_html(user: User, texts, db: AsyncSession) -> str:
@@ -564,32 +542,41 @@ async def build_main_menu_rich_html(user: User, texts, db: AsyncSession) -> str:
     if logo_url:
         blocks.append(f'<img src="{html.escape(logo_url, quote=True)}"/>')
 
-    # full_name подставляет username, когда имени нет (см. User.full_name), — только
-    # в этом случае показываем логин ссылкой на профиль, а не голым текстом.
+    # full_name uses the username as a fallback. In that case keep the profile link.
     username = getattr(user, 'username', None)
     has_name = bool(getattr(user, 'first_name', None) or getattr(user, 'last_name', None))
-    user_name = format_username_link(username) if username and not has_name else html.escape(user.full_name or '')
-    blocks.append(f'<h4>👤 {user_name}</h4>')
-    blocks.append('<hr/>')
+    plain_name = ' '.join((user.full_name or '').splitlines())
+    user_name = format_username_link(username) if username and not has_name else html.escape(plain_name)
 
-    if settings.is_multi_tariff_enabled():
-        heading = texts.t('MAIN_MENU_RICH_SUBSCRIPTIONS_HEADING', '📱 Подписки')
+    multi_tariff = settings.is_multi_tariff_enabled()
+    if multi_tariff:
         subscriptions = await get_all_subscriptions_by_user_id(db, user.id)
-        # Неоплаченные черновики триала не показываем как существующую подписку
         subscriptions = [sub for sub in subscriptions if not getattr(sub, 'is_pending_trial', False)]
+    else:
+        subscription = getattr(user, 'subscription', None)
+        subscriptions = [subscription] if subscription and not getattr(subscription, 'is_pending_trial', False) else []
+
+    if len(subscriptions) > 1:
+        blocks.append(render_menu_frame(user_name, [], rich=True))
+        heading = texts.t('MAIN_MENU_RICH_SUBSCRIPTIONS_HEADING', '📱 Подписки')
         subscription_block = _build_subscriptions_table(subscriptions, texts)
-        if len(subscriptions) > 1 and settings.MAIN_MENU_RICH_SUBSCRIPTIONS_COLLAPSIBLE:
-            # Несколько подписок раздувают меню — сворачиваем таблицу в details;
-            # summary служит заголовком (h6 не дублируем), счётчик — вместо содержимого.
+        if settings.MAIN_MENU_RICH_SUBSCRIPTIONS_COLLAPSIBLE:
             summary = f'<b>{_rich_text(heading)} ({len(subscriptions)})</b>'
             blocks.append(f'<details><summary>{summary}</summary>{subscription_block}</details>')
         else:
             blocks.append(f'<h6>{_rich_text(heading)}</h6>')
             blocks.append(subscription_block)
     else:
-        heading = texts.t('MAIN_MENU_RICH_SUBSCRIPTION_HEADING', '📱 Подписка')
-        blocks.append(f'<h6>{_rich_text(heading)}</h6>')
-        blocks.append(await _build_single_subscription_block(user, texts, db))
+        subscription = subscriptions[0] if subscriptions else None
+        tariff = subscription.tariff if subscription and multi_tariff else None
+        if subscription and not multi_tariff and settings.is_tariffs_mode() and subscription.tariff_id:
+            try:
+                tariff = await get_tariff_by_id(db, subscription.tariff_id)
+            except Exception as error:
+                logger.debug('Не удалось загрузить тариф для rich-меню', error=str(error))
+        blocks.append(render_menu_frame(user_name, [subscription_rows(subscription, texts, tariff)], rich=True))
+        if subscription:
+            blocks.append(_build_subscription_details(subscription, texts, tariff))
 
     trial_link = _trial_offer_link(user, texts)
     if trial_link:
