@@ -13,6 +13,7 @@ vi.mock('../api/subscription', () => ({
   subscriptionApi: {
     getSubscriptions: mocks.getSubscriptions,
     getTrialInfo: vi.fn(),
+    getPurchaseOptions: vi.fn().mockResolvedValue({ sales_mode: 'tariffs', tariffs: [{ id: 2, is_available: true, is_purchased: false, periods: [{ days: 30 }] }] }),
     activateTrial: vi.fn(),
   },
 }));
