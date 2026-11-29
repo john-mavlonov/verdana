@@ -349,17 +349,25 @@ export default function Dashboard() {
             </Link>
           )}
           {canBuyPlans && (
-            <Link to="/subscription/purchase" className={actionTileClass}>
-              <span className={actionTileIconClass}><PlusIcon className="size-5" /></span>
-              <span className="min-w-0 flex-1">
-                <span className={actionTileTitleClass}>
-                  {hasActivePaid
-                    ? t('subscriptions.buyAnother', 'Купить ещё тариф')
-                    : t('subscriptions.browsePlans', 'Посмотреть тарифы и купить подписку')}
+            hasActivePaid ? (
+              <Link
+                to="/subscription/purchase"
+                className="video-readable-secondary-action flex w-full items-center justify-center gap-2 rounded-2xl bg-accent-500/15 p-3.5 text-sm font-medium text-accent-400 transition-all hover:bg-accent-500/25"
+              >
+                <span className="text-base">+</span>{' '}
+                {t('subscriptions.buyAnother', 'Купить ещё тариф')}
+              </Link>
+            ) : (
+              <Link to="/subscription/purchase" className={actionTileClass}>
+                <span className={actionTileIconClass}><PlusIcon className="size-5" /></span>
+                <span className="min-w-0 flex-1">
+                  <span className={actionTileTitleClass}>
+                    {t('subscriptions.browsePlans', 'Посмотреть тарифы и купить подписку')}
+                  </span>
                 </span>
-              </span>
-              <ChevronRightIcon className={actionTileChevronClass} />
-            </Link>
+                <ChevronRightIcon className={actionTileChevronClass} />
+              </Link>
+            )
           )}
         </div>
       )}
