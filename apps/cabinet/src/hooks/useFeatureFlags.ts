@@ -78,7 +78,9 @@ export function useFeatureFlags() {
     wheelEnabled: wheelConfig ? wheelConfig.is_enabled : cached.wheelEnabled,
     hasContests: contestsCount ? contestsCount.count > 0 : cached.hasContests,
     hasPolls: pollsCount ? pollsCount.count > 0 : cached.hasPolls,
-    giftEnabled: giftConfig ? giftConfig.enabled : cached.giftEnabled,
+    // Gift controls must disappear as soon as the admin disables gifts.
+    // Do not briefly resurrect them from an old localStorage cache.
+    giftEnabled: giftConfig?.enabled === true,
   };
 
   useEffect(() => {
