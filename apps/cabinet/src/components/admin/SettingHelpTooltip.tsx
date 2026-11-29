@@ -38,7 +38,12 @@ export function SettingHelpTooltip({ setting, displayName }: SettingHelpTooltipP
     { label: t('admin.settings.dependsOn', 'Связанные настройки'), value: hint?.dependencies },
     { label: t('admin.settings.warning', 'Важно знать'), value: hint?.warning, warning: true },
   ].filter((detail) => Boolean(detail.value && detail.value.trim() && detail.value !== '—'));
-  const doc = OFFICIAL_DOCS[setting.key];
+  const doc = OFFICIAL_DOCS[setting.key] ||
+    (setting.category.key === 'REMNAWAVE'
+      ? { label: 'Remnawave: руководство по панели', url: 'https://docs.rw/learn-en/quick-start/' }
+      : setting.category.key === 'MINIAPP'
+        ? { label: 'Telegram Mini Apps', url: 'https://core.telegram.org/bots/webapps' }
+        : undefined);
   const helpId = `setting-help-${setting.key}`;
 
   return (
