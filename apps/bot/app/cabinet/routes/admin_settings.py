@@ -4,10 +4,13 @@ from typing import Any
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import select
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.database.models import User
+from app.config import settings
+from app.database.models import SystemSetting, User
+from app.services.miniapp_diagnostics_service import current_miniapp_diagnostics
 from app.services.system_settings_service import (
     ReadOnlySettingError,
     bot_configuration_service,
@@ -268,6 +271,82 @@ async def list_settings(
         )
 
     return items
+
+
+
+# No arbitrary URL parameter: the check only probes the stored Mini App address.
+@router.get('/diagnostics/miniapp')
+async def diagnose_miniapp(
+    admin: User = Depends(require_permission('settings:read')),
+):
+    """Read-only DNS-pinned HTTPS, TLS, API and auth-route checks."""
+    return await current_miniapp_diagnostics()
+
+
+@router.get('/diagnostics/config')
+async def diagnose_config(
+    admin: User = Depends(require_permission('settings:read')),
+    db: AsyncSession = Depends(get_cabinet_db),
+):
+    """Find source drift, retired rows, and incomplete enabled integrations.
+
+    Never return environment/DB values or passwords. Only field names and flags
+    are safe for administrators with settings:read, not credentials:read.
+    """
+    service = bot_configuration_service
+    service.initialize_definitions()
+    result = await db.execute(select(SystemSetting))
+    rows = {item.key: item.value for item in result.scalars().all()}
+    drift = []
+    unknown = []
+    for key, raw in rows.items():
+        if key not in service._definitions:
+            if key not in service.EXCLUDED_KEYS:
+                unknown.append(key)
+            continue
+        if key in service.READ_ONLY_KEYS:
+            continue
+        if key not in service._env_override_keys:
+            continue
+        try:
+            db_value = service.deserialize_value(key, raw)
+        except (ValueError, KeyError, TypeError):
+            drift.append({'key': key, 'source': 'database', 'differs_from_env': True, 'invalid': True})
+            continue
+        # Compare values without returning them to the client (not even URLs).
+        original = service.get_original_value(key)
+        if db_value != original:
+            drift.append({'key': key, 'source': service.get_setting_source(key), 'differs_from_env': True, 'invalid': False})
+
+    dependencies = []
+    rules = {
+        'YOOKASSA_ENABLED': ('YOOKASSA_SHOP_ID', 'YOOKASSA_SECRET_KEY'),
+        'CRYPTOBOT_ENABLED': ('CRYPTOBOT_API_TOKEN',),
+        'HELEKET_ENABLED': ('HELEKET_MERCHANT_ID', 'HELEKET_API_KEY'),
+        'CLOUDPAYMENTS_ENABLED': ('CLOUDPAYMENTS_PUBLIC_ID', 'CLOUDPAYMENTS_API_SECRET'),
+        'FREEKASSA_ENABLED': ('FREEKASSA_SHOP_ID', 'FREEKASSA_SECRET_WORD_1', 'FREEKASSA_SECRET_WORD_2'),
+    }
+    for enabled_field, required in rules.items():
+        if bool(getattr(settings, enabled_field, False)):
+            missing = [key for key in required if getattr(settings, key, None) in (None, '', 0)]
+            if missing:
+                dependencies.append({'enabled_field': enabled_field, 'missing': missing})
+    if settings.CONNECT_BUTTON_MODE == 'miniapp_custom' and not service._valid_miniapp_url(settings.MINIAPP_CUSTOM_URL):
+        dependencies.append({'enabled_field': 'CONNECT_BUTTON_MODE', 'missing': ['MINIAPP_CUSTOM_URL']})
+    if settings.MAIN_MENU_MODE == 'cabinet' and not service._valid_miniapp_url(settings.MINIAPP_CUSTOM_URL):
+        dependencies.append({'enabled_field': 'MAIN_MENU_MODE', 'missing': ['MINIAPP_CUSTOM_URL']})
+    if settings.MENU_BUTTON_WEBAPP_ENABLED and not service._valid_miniapp_url(
+        settings.MENU_BUTTON_WEBAPP_URL or settings.MINIAPP_CUSTOM_URL
+    ):
+        dependencies.append({'enabled_field': 'MENU_BUTTON_WEBAPP_ENABLED', 'missing': ['MENU_BUTTON_WEBAPP_URL']})
+
+    return {
+        'drift': sorted(drift, key=lambda item: item['key']),
+        'unsupported_rows': sorted(unknown),
+        'dependencies': dependencies,
+        'total_registered': len(service._definitions),
+        'note': 'Values, API tokens, passwords and secrets are never included.',
+    }
 
 
 @router.get('/{key}', response_model=SettingDefinition)
