@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { adminSettingsApi, type SettingDefinition } from '../../api/adminSettings';
 import { SettingsTableRow } from './SettingsTableRow';
@@ -91,6 +91,19 @@ export function MiniAppSettingsTab({ settings, isFavorite, toggleFavorite }: Min
   const { i18n } = useTranslation();
   const client = useQueryClient();
   const [error, setError] = useState<string | null>(null);
+  const [networkRequested, setNetworkRequested] = useState(false);
+  const network = useQuery({
+    queryKey: ['miniapp-network-diagnostics'],
+    queryFn: adminSettingsApi.diagnoseMiniApp,
+    enabled: networkRequested,
+    retry: false,
+    staleTime: 0,
+  });
+  const configReport = useQuery({
+    queryKey: ['settings-config-diagnostics'],
+    queryFn: adminSettingsApi.diagnoseConfig,
+    retry: false,
+  });
   const statuses = evaluateMiniAppSettings(settings);
   const russian = i18n.language.toLowerCase().startsWith('ru');
 
@@ -99,6 +112,8 @@ export function MiniAppSettingsTab({ settings, isFavorite, toggleFavorite }: Min
     onSuccess: () => {
       setError(null);
       void client.invalidateQueries({ queryKey: ['admin-settings'] });
+      void client.invalidateQueries({ queryKey: ['settings-config-diagnostics'] });
+      if (networkRequested) void client.invalidateQueries({ queryKey: ['miniapp-network-diagnostics'] });
     },
     onError: (reason: unknown) => {
       const detail = (reason as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
@@ -110,6 +125,8 @@ export function MiniAppSettingsTab({ settings, isFavorite, toggleFavorite }: Min
     onSuccess: () => {
       setError(null);
       void client.invalidateQueries({ queryKey: ['admin-settings'] });
+      void client.invalidateQueries({ queryKey: ['settings-config-diagnostics'] });
+      if (networkRequested) void client.invalidateQueries({ queryKey: ['miniapp-network-diagnostics'] });
     },
     onError: (reason: unknown) => {
       const detail = (reason as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
@@ -167,10 +184,99 @@ export function MiniAppSettingsTab({ settings, isFavorite, toggleFavorite }: Min
         )}
         <p className="mt-3 text-xs text-dark-500">
           {russian
-            ? 'Диагностика проверяет сохранённые значения и формат HTTPS. Доступность сайта и TLS-сертификат не проверяются. После изменения режима бот может применить его в течение 60 секунд.'
-            : 'Diagnostic checks saved values and HTTPS syntax, not server availability or TLS. Bot changes can take up to 60 seconds.'}
+            ? 'Индикаторы выше проверяют настройки; состояние внешнего сайта проверяется отдельно. Новые значения доставляются боту через Redis, резервная проверка — раз в 60 секунд.'
+            : 'The indicators above check settings; public website reachability is checked separately. Redis delivers updates, with a 60-second fallback.'}
         </p>
       </div>
+
+      <section className="rounded-2xl border border-dark-700/50 bg-dark-800/40 p-4 sm:p-5">
+        <h3 className="text-sm font-semibold text-dark-100">
+          {russian ? 'Проверка Mini App с сервера' : 'Server-side Mini App check'}
+        </h3>
+        <p className="mt-1 text-xs text-dark-400">
+          {russian
+            ? 'Проверяет публичный DNS, HTTPS и сертификат TLS, HTML-страницу, API /api/health и наличие маршрута авторизации. Не входит в Telegram от имени пользователя.'
+            : 'Checks public DNS, HTTPS/TLS, HTML, API health and the authentication route. Does not perform a Telegram user login.'}
+        </p>
+        <button
+          type="button"
+          className="mt-3 rounded-lg bg-accent-500/15 px-3 py-2 text-sm text-accent-400 hover:bg-accent-500/25 disabled:opacity-50"
+          disabled={network.isFetching}
+          onClick={() => {
+            if (!networkRequested) setNetworkRequested(true);
+            else void network.refetch();
+          }}
+        >
+          {network.isFetching
+            ? (russian ? 'Проверяем…' : 'Checking…')
+            : (russian ? 'Проверить работоспособность' : 'Run health check')}
+        </button>
+        {network.isError && <p role="alert" className="mt-3 text-sm text-red-400">
+          {russian ? 'Не удалось запустить диагностику на сервере.' : 'The diagnostic request failed.'}
+        </p>}
+        {network.data && (
+          <div className="mt-3 space-y-2" aria-live="polite">
+            <span className={`text-xs font-semibold ${
+              network.data.status === 'ok' ? 'text-emerald-400' : 'text-warning-400'
+            }`}>
+              {network.data.status === 'ok' ? 'OK' : (russian ? 'Требует внимания' : 'Needs attention')}
+            </span>
+            {network.data.checks.map((check) => (
+              <div key={check.name} className="flex items-start gap-2 text-xs">
+                <span className={check.ok ? 'text-emerald-400' : 'text-red-400'}>{check.ok ? '✓' : '✕'}</span>
+                <span className="font-mono text-dark-300">{check.name}:</span>
+                <span className="break-all text-dark-400">{check.detail}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="rounded-2xl border border-dark-700/50 bg-dark-800/40 p-4 sm:p-5">
+        <h3 className="text-sm font-semibold text-dark-100">
+          {russian ? 'Конфигурация и зависимости' : 'Configuration & dependencies'}
+        </h3>
+        <p className="mt-1 text-xs text-dark-400">
+          {russian ? 'Сравнение .env с PostgreSQL без раскрытия значений и ключей доступа.' :
+            'Compare environment and PostgreSQL without exposing setting values or secrets.'}
+        </p>
+        {configReport.isError && <p role="alert" className="mt-2 text-sm text-red-400">
+          {russian ? 'Не удалось загрузить диагностику.' : 'Could not load diagnostic information.'}
+        </p>}
+        {configReport.data && (
+          <div className="mt-3 space-y-2">
+            <p className="text-xs text-dark-300">
+              {russian ? 'Различающихся значений' : 'Environment differences'}:
+              <strong className="ml-1">{configReport.data.drift.length}</strong>
+              {' · '}{russian ? 'Неизвестных записей' : 'Unknown DB keys'}:
+              <strong className="ml-1">{configReport.data.unsupported_rows.length}</strong>
+              {' · '}{russian ? 'Проблем зависимостей' : 'Missing dependencies'}:
+              <strong className="ml-1">{configReport.data.dependencies.length}</strong>
+            </p>
+            {configReport.data.dependencies.map((issue) => (
+              <p key={issue.enabled_field} className="text-xs text-warning-400">
+                {issue.enabled_field}: {issue.missing.join(', ')}
+              </p>
+            ))}
+            {configReport.data.drift.length > 0 && (
+              <details className="text-xs text-dark-400">
+                <summary className="cursor-pointer">
+                  {russian ? 'Показать отличающиеся параметры (без значений)' : 'Show differing keys (no values)'}
+                </summary>
+                <p className="mt-2 break-all">{configReport.data.drift.map((item) => item.key).join(', ')}</p>
+              </details>
+            )}
+            {configReport.data.unsupported_rows.length > 0 && (
+              <details className="text-xs text-dark-400">
+                <summary className="cursor-pointer">
+                  {russian ? 'Показать устаревшие/неизвестные ключи' : 'Show unsupported DB keys'}
+                </summary>
+                <p className="mt-2 break-all">{configReport.data.unsupported_rows.join(', ')}</p>
+              </details>
+            )}
+          </div>
+        )}
+      </section>
 
       {error && (
         <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
