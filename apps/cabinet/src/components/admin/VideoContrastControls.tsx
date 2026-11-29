@@ -44,6 +44,7 @@ export function VideoContrastControls({ data, disabled, onUpdate }: Props) {
         </div>
         <Toggle
           checked={active}
+          aria-label="Включить контрастность поверх видео"
           onChange={() => onUpdate({ contrast_enabled: !active })}
           disabled={disabled}
         />
@@ -64,7 +65,7 @@ export function VideoContrastControls({ data, disabled, onUpdate }: Props) {
                 id={`video-contrast-${key}`}
                 type="color"
                 value={value}
-                onChange={(event) => onUpdate({ [key]: event.target.value })}
+                onChange={(event) => onUpdate({ [key]: event.target.value } as ContrastChanges)}
                 disabled={disabled || !active}
                 className="h-11 w-14 shrink-0 cursor-pointer rounded-lg border border-dark-600 bg-dark-700 p-1 disabled:cursor-not-allowed disabled:opacity-50"
               />
