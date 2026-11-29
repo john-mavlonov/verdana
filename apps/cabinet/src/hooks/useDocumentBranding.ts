@@ -112,7 +112,7 @@ async function buildBrandIcons(
 ): Promise<BrandIcons> {
   if (branding.has_custom_logo) {
     await preloadLogo(branding);
-    const blobUrl = getLogoBlobUrl();
+    const blobUrl = branding.logo_url ? getLogoBlobUrl(branding.logo_url) : null;
     if (blobUrl) {
       const [favicon, hint, shortcuts] = await Promise.all([
         roundedFaviconDataUri(blobUrl, 64, LOGO_TILE_RADIUS),

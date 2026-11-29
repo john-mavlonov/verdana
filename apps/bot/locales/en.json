@@ -6848,7 +6848,7 @@
   "STARTUP_NOTICE_015": "Docker with a <code>restart</code> policy will restart the bot — wait for the startup notification.",
   "STARTUP_NOTICE_016": "If this is a restart, wait for the startup notification.",
   "STARTUP_NOTICE_017": "<blockquote>{v0} If it does not arrive within a couple of minutes, the bot has not started; check the container logs.</blockquote>",
-  "STARTUP_NOTICE_018": "<b>Remnawave Bedolaga Bot</b>\n\n❌ The bot crashed\n\n<b>Type:</b> <code>{v0}</code>\n<b>Message:</b> <code>{v1}</code>\n",
+  "STARTUP_NOTICE_018": "<b>Remnawave 𝕍𝔼ℝ𝔻𝔸ℕ𝔸 𝔹𝕆𝕋</b>\n\n❌ The bot crashed\n\n<b>Type:</b> <code>{v0}</code>\n<b>Message:</b> <code>{v1}</code>\n",
   "STARTUP_NOTICE_019": "The Remnawave panel is not responding — subscriptions are not syncing",
   "STARTUP_NOTICE_020": "Maintenance mode is enabled — users see a maintenance page",
   "STARTUP_NOTICE_021": "Open tickets awaiting a reply: {v0}",

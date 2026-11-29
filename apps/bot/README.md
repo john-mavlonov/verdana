@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src=".github/assets/logo.png" alt="Bedolaga Bot" width="800" />
+<img src=".github/assets/logo.png" alt="𝕍𝔼ℝ𝔻𝔸ℕ𝔸 𝔹𝕆𝕋" width="800" />
 
-# Bedolaga Bot
+# 𝕍𝔼ℝ𝔻𝔸ℕ𝔸 𝔹𝕆𝕋
 
 **Telegram-бот для автоматизации VPN-бизнеса на базе [Remnawave](https://github.com/remnawave/backend)**
 
@@ -27,7 +27,7 @@ Bedolaga — полнофункциональная платформа для п
 
 <div align="center">
 
-<img src=".github/assets/bot-preview.png" alt="Bedolaga Bot — Telegram" width="700" />
+<img src=".github/assets/bot-preview.png" alt="𝕍𝔼ℝ𝔻𝔸ℕ𝔸 𝔹𝕆𝕋 — Telegram" width="700" />
 
 </div>
 

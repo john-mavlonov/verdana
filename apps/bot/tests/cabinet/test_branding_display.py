@@ -1,12 +1,14 @@
 import asyncio
 import json
 import re
+from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
 from pydantic import ValidationError
+from starlette.datastructures import Headers, UploadFile
 
 from app.cabinet.routes import branding as branding_routes
 from app.cabinet.routes.branding import BrandingNameUpdate, VideoBackgroundUpdate, _brand_letter
@@ -84,7 +86,7 @@ async def test_branding_name_and_new_font_are_saved_together(monkeypatch) -> Non
 
     monkeypatch.setattr(branding_routes, 'get_setting_value', get_setting)
     monkeypatch.setattr(branding_routes, 'set_setting_value', set_setting)
-    monkeypatch.setattr(branding_routes, 'has_custom_logo', lambda: False)
+    monkeypatch.setattr(branding_routes, 'get_logo_path', lambda: None)
 
     name = '{#B8F2E6}Re{#FFA69E}mna{cyan}wave'
     result = await branding_routes.update_branding_name(
@@ -110,7 +112,7 @@ async def test_branding_response_reads_shared_font_and_logo_settings(monkeypatch
         return values.get(key)
 
     monkeypatch.setattr(branding_routes, 'get_setting_value', get_setting)
-    monkeypatch.setattr(branding_routes, 'has_custom_logo', lambda: False)
+    monkeypatch.setattr(branding_routes, 'get_logo_path', lambda: None)
 
     result = await branding_routes.get_branding(db=AsyncMock())
 
@@ -118,6 +120,38 @@ async def test_branding_response_reads_shared_font_and_logo_settings(monkeypatch
     assert result.logo_letter == 'B'
     assert result.font_family == 'Inter'
     assert result.logo_enabled is False
+
+
+async def test_logo_url_changes_on_replace_and_after_delete(monkeypatch, tmp_path) -> None:
+    monkeypatch.setattr(branding_routes, 'BRANDING_DIR', tmp_path)
+    monkeypatch.setattr(branding_routes, 'logo_version', lambda path: 'same-clock' if path else None)
+    values: dict[str, str] = {}
+
+    async def get_setting(_db, key):
+        return values.get(key)
+
+    async def set_setting(_db, key, value):
+        values[key] = value
+
+    monkeypatch.setattr(branding_routes, 'get_setting_value', get_setting)
+    monkeypatch.setattr(branding_routes, 'set_setting_value', set_setting)
+    admin = SimpleNamespace(telegram_id=1)
+    db = AsyncMock()
+
+    async def upload(content: bytes):
+        file = UploadFile(BytesIO(content), headers=Headers({'content-type': 'image/png'}))
+        return await branding_routes.upload_logo(file=file, admin=admin, db=db)
+
+    first = await upload(b'logo one')
+    second = await upload(b'logo two')
+    removed = await branding_routes.delete_logo(admin=admin, db=db)
+    added_again = await upload(b'logo tri')
+
+    assert first.logo_url.startswith('/cabinet/branding/logo?v=')
+    assert not removed.has_custom_logo and removed.logo_url is None
+    assert len({first.logo_url, second.logo_url, added_again.logo_url}) == 3
+    assert (await branding_routes.get_branding(db=db)).logo_url == added_again.logo_url
+    assert (tmp_path / 'logo.png').read_bytes() == b'logo tri'
 
 
 async def test_video_background_update_persists_shared_settings(monkeypatch) -> None:

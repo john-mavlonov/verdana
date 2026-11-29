@@ -6848,7 +6848,7 @@
   "STARTUP_NOTICE_015": "Docker с политикой <code>restart</code> поднимет бота заново — дождитесь сообщения о запуске.",
   "STARTUP_NOTICE_016": "Если это перезапуск — дождитесь сообщения о запуске.",
   "STARTUP_NOTICE_017": "<blockquote>{v0} Не пришло за пару минут — бот не поднялся, проверьте логи контейнера.</blockquote>",
-  "STARTUP_NOTICE_018": "<b>Remnawave Bedolaga Bot</b>\n\n❌ Бот упал с ошибкой\n\n<b>Тип:</b> <code>{v0}</code>\n<b>Сообщение:</b> <code>{v1}</code>\n",
+  "STARTUP_NOTICE_018": "<b>Remnawave 𝕍𝔼ℝ𝔻𝔸ℕ𝔸 𝔹𝕆𝕋</b>\n\n❌ Бот упал с ошибкой\n\n<b>Тип:</b> <code>{v0}</code>\n<b>Сообщение:</b> <code>{v1}</code>\n",
   "STARTUP_NOTICE_019": "Панель Remnawave не отвечает — подписки не синхронизируются",
   "STARTUP_NOTICE_020": "Включён режим техработ — пользователи видят заглушку",
   "STARTUP_NOTICE_021": "Открытых тикетов ждут ответа: {v0}",

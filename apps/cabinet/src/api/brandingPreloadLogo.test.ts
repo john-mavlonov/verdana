@@ -15,7 +15,7 @@ import type { BrandingInfo } from './branding';
 
 const BRANDING: BrandingInfo = {
   name: 'ZeroPing',
-  logo_url: '/cabinet/branding/logo',
+  logo_url: '/cabinet/branding/logo?v=first',
   logo_letter: 'Z',
   has_custom_logo: true,
 };
@@ -65,7 +65,7 @@ describe('preloadLogo', () => {
 
     expect(fetch).toHaveBeenCalledTimes(1);
     // Адрес API в тестах берётся из .env — важен только путь.
-    expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/cabinet\/branding\/logo$/));
+    expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/cabinet\/branding\/logo\?v=first$/));
     expect(getLogoBlobUrl()).toBe('blob:logo');
   });
 
@@ -77,7 +77,7 @@ describe('preloadLogo', () => {
     await preloadLogo(BRANDING);
 
     expect(fetch).toHaveBeenCalledTimes(2);
-    expect(fetch).toHaveBeenNthCalledWith(2, expect.stringMatching(/\/cabinet\/branding\/logo$/), {
+    expect(fetch).toHaveBeenNthCalledWith(2, expect.stringMatching(/\/cabinet\/branding\/logo\?v=first$/), {
       cache: 'reload',
     });
     expect(getLogoBlobUrl()).toBe('blob:logo');
@@ -129,5 +129,54 @@ describe('preloadLogo', () => {
 
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(getLogoBlobUrl()).toBeNull();
+  });
+
+  it('обходит HTTP-кеш для старого API с неизменным URL', async () => {
+    const fetch = vi.fn(async () => okResponse());
+    vi.stubGlobal('fetch', fetch);
+    const { preloadLogo } = await loadModule();
+
+    await preloadLogo({ ...BRANDING, logo_url: '/cabinet/branding/logo' });
+
+    expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/cabinet\/branding\/logo$/), {
+      cache: 'reload',
+    });
+  });
+
+  it('не применяет старую картинку, если её запрос завершился после загрузки новой', async () => {
+    let release: (value: Response) => void = () => {};
+    const oldResponse = new Promise<Response>((resolve) => {
+      release = resolve;
+    });
+    const fetch = vi.fn().mockReturnValueOnce(oldResponse).mockResolvedValueOnce(okResponse());
+    vi.stubGlobal('fetch', fetch);
+    const { preloadLogo, brandingApi } = await loadModule();
+    const next = { ...BRANDING, logo_url: '/cabinet/branding/logo?v=second' };
+
+    const firstLoad = preloadLogo(BRANDING);
+    await preloadLogo(next);
+    release(okResponse());
+    await firstLoad;
+
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(objectUrl.createObjectURL).toHaveBeenCalledTimes(1);
+    expect(brandingApi.getLogoUrl(BRANDING)).toBeNull();
+    expect(brandingApi.getLogoUrl(next)).toBe('blob:logo');
+  });
+
+  it('после удаления отзывается старый blob и повторная загрузка читает новую версию', async () => {
+    const fetch = vi.fn(async () => okResponse());
+    vi.stubGlobal('fetch', fetch);
+    const { preloadLogo, brandingApi } = await loadModule();
+    const next = { ...BRANDING, logo_url: '/cabinet/branding/logo?v=second' };
+
+    await preloadLogo(BRANDING);
+    await preloadLogo({ ...BRANDING, logo_url: null, has_custom_logo: false });
+    expect(objectUrl.revokeObjectURL).toHaveBeenCalledWith('blob:logo');
+    expect(brandingApi.getLogoUrl(BRANDING)).toBeNull();
+
+    await preloadLogo(next);
+    expect(fetch).toHaveBeenLastCalledWith(expect.stringMatching(/\?v=second$/));
+    expect(brandingApi.getLogoUrl(next)).toBe('blob:logo');
   });
 });

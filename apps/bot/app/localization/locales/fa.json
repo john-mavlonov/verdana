@@ -6848,7 +6848,7 @@
   "STARTUP_NOTICE_015": "Docker با سیاست <code>restart</code> ربات را دوباره راه‌اندازی می‌کند؛ منتظر اعلان راه‌اندازی بمانید.",
   "STARTUP_NOTICE_016": "اگر این راه‌اندازی مجدد است، منتظر اعلان راه‌اندازی بمانید.",
   "STARTUP_NOTICE_017": "<blockquote>{v0} اگر تا چند دقیقه اعلانی نرسید، ربات راه‌اندازی نشده است؛ گزارش‌های کانتینر را بررسی کنید.</blockquote>",
-  "STARTUP_NOTICE_018": "<b>Remnawave Bedolaga Bot</b>\n\n❌ ربات با خطا متوقف شد\n\n<b>نوع:</b> <code>{v0}</code>\n<b>پیام:</b> <code>{v1}</code>\n",
+  "STARTUP_NOTICE_018": "<b>Remnawave 𝕍𝔼ℝ𝔻𝔸ℕ𝔸 𝔹𝕆𝕋</b>\n\n❌ ربات با خطا متوقف شد\n\n<b>نوع:</b> <code>{v0}</code>\n<b>پیام:</b> <code>{v1}</code>\n",
   "STARTUP_NOTICE_019": "پنل Remnawave پاسخ نمی‌دهد؛ اشتراک‌ها همگام‌سازی نمی‌شوند",
   "STARTUP_NOTICE_020": "حالت تعمیر و نگهداری فعال است؛ کاربران صفحه تعمیرات را می‌بینند",
   "STARTUP_NOTICE_021": "تیکت‌های باز در انتظار پاسخ: {v0}",

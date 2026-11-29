@@ -1,7 +1,7 @@
 import { useState, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { brandingApi, setCachedBranding } from '../../api/branding';
+import { type BrandingInfo, brandingApi, preloadLogo, setCachedBranding } from '../../api/branding';
 import { setCachedFullscreenEnabled } from '../../hooks/useTelegramSDK';
 import { LITE_MODE_QUERY_KEY, writeLiteModeHint } from '../../hooks/useLiteMode';
 import { UploadIcon, TrashIcon, PencilIcon, CheckIcon, CloseIcon } from './icons';
@@ -28,7 +28,11 @@ export function BrandingTab({ accentColor = '#3b82f6' }: BrandingTabProps) {
   // Queries
   const { data: branding } = useQuery({
     queryKey: ['branding'],
-    queryFn: brandingApi.getBranding,
+    queryFn: async () => {
+      const data = await brandingApi.getBranding();
+      await preloadLogo(data);
+      return data;
+    },
   });
 
   // Видео стартового меню бота: хранится как Telegram file_id
@@ -80,20 +84,19 @@ export function BrandingTab({ accentColor = '#3b82f6' }: BrandingTabProps) {
     },
   });
 
+  const applyLogoChange = async (data: BrandingInfo) => {
+    await queryClient.cancelQueries({ queryKey: ['branding'] });
+    setCachedBranding(data);
+    queryClient.setQueryData(['branding'], data);
+  };
+
   const uploadLogoMutation = useMutation({
     mutationFn: brandingApi.uploadLogo,
-    onSuccess: (data) => {
-      setCachedBranding(data);
-      queryClient.invalidateQueries({ queryKey: ['branding'] });
-    },
+    onSuccess: applyLogoChange,
   });
-
   const deleteLogoMutation = useMutation({
     mutationFn: brandingApi.deleteLogo,
-    onSuccess: (data) => {
-      setCachedBranding(data);
-      queryClient.invalidateQueries({ queryKey: ['branding'] });
-    },
+    onSuccess: applyLogoChange,
   });
 
   const updateFullscreenMutation = useMutation({

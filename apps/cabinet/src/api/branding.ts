@@ -91,21 +91,23 @@ export interface AnalyticsCounters {
 const BRANDING_CACHE_KEY = 'cabinet_branding';
 const LOGO_PRELOADED_KEY = 'cabinet_logo_preloaded';
 
-// In-memory blob URL cache to avoid exposing backend URL
-let _logoBlobUrl: string | null = null;
-// Идущая сейчас загрузка: параллельные вызовы preloadLogo делят её.
-let _logoInFlight: Promise<void> | null = null;
+type LogoCache = { path: string; blobUrl: string | null; pending: Promise<void> | null };
+let logoCache: LogoCache | null = null;
+
+function clearLogoCache() {
+  if (logoCache?.blobUrl) URL.revokeObjectURL(logoCache.blobUrl);
+  logoCache = null;
+  safeSession.removeItem(LOGO_PRELOADED_KEY);
+}
 
 // Check if logo was already preloaded in this session
 export const isLogoPreloaded = (): boolean => {
   try {
-    if (_logoBlobUrl) return true;
     const cached = getCachedBranding();
     if (!cached?.has_custom_logo || !cached?.logo_url) {
       return false;
     }
-    const preloaded = safeSession.getItem(LOGO_PRELOADED_KEY);
-    return preloaded === cached.logo_url;
+    return !!getLogoBlobUrl(cached.logo_url) || safeSession.getItem(LOGO_PRELOADED_KEY) === cached.logo_url;
   } catch {
     return false;
   }
@@ -148,6 +150,10 @@ export const setCachedBranding = (branding: BrandingInfo) => {
  * reload идёт мимо кеша и перезаписывает отравленную запись.
  */
 async function fetchLogo(url: string): Promise<Response> {
+  // Old API deployments and cached metadata may still use an unversioned URL.
+  if (!new URL(url, window.location.href).searchParams.has('v')) {
+    return fetch(url, { cache: 'reload' });
+  }
   try {
     return await fetch(url);
   } catch {
@@ -166,36 +172,42 @@ async function fetchLogo(url: string): Promise<Response> {
  * blob-адрес никто не отзывает, пока логотип не сменили в админке.
  */
 export const preloadLogo = async (branding: BrandingInfo): Promise<void> => {
-  if (!branding.has_custom_logo || !branding.logo_url) {
+  const path = branding.has_custom_logo ? branding.logo_url : null;
+  if (!path) {
+    clearLogoCache();
     return;
   }
-  if (_logoBlobUrl) {
-    return;
+  if (logoCache?.path !== path) {
+    clearLogoCache();
+    logoCache = { path, blobUrl: null, pending: null };
   }
-  if (!_logoInFlight) {
-    _logoInFlight = loadLogoBlob(branding.logo_url).finally(() => {
-      _logoInFlight = null;
+  const entry = logoCache;
+  if (!entry.blobUrl) {
+    entry.pending ??= loadLogoBlob(entry).finally(() => {
+      entry.pending = null;
     });
+    await entry.pending;
   }
-  return _logoInFlight;
 };
 
-async function loadLogoBlob(logoPath: string): Promise<void> {
+async function loadLogoBlob(entry: LogoCache): Promise<void> {
   try {
-    const logoUrl = apiClient.getUri({ url: logoPath });
+    const logoUrl = apiClient.getUri({ url: entry.path });
     const response = await fetchLogo(logoUrl);
     if (!response.ok) return;
 
     const blob = await response.blob();
-    _logoBlobUrl = URL.createObjectURL(blob);
-    safeSession.setItem(LOGO_PRELOADED_KEY, logoPath);
+    if (logoCache !== entry) return;
+    entry.blobUrl = URL.createObjectURL(blob);
+    safeSession.setItem(LOGO_PRELOADED_KEY, entry.path);
   } catch {
     // Fetch failed, logo will use letter fallback
   }
 }
 
 // Get the blob URL for the logo (safe, doesn't expose backend)
-export const getLogoBlobUrl = (): string | null => _logoBlobUrl;
+export const getLogoBlobUrl = (path = logoCache?.path): string | null =>
+  logoCache?.path === path ? (logoCache?.blobUrl ?? null) : null;
 
 // Initialize logo preload from cache on page load
 export const initLogoPreload = () => {
@@ -228,12 +240,8 @@ export const brandingApi = {
     const formData = new FormData();
     formData.append('file', file);
     const response = await apiClient.post<BrandingInfo>('/cabinet/branding/logo', formData);
-    // Invalidate cached blob so it gets re-fetched
-    if (_logoBlobUrl) {
-      URL.revokeObjectURL(_logoBlobUrl);
-      _logoBlobUrl = null;
-    }
-    safeSession.removeItem(LOGO_PRELOADED_KEY);
+    clearLogoCache();
+    await preloadLogo(response.data);
     return response.data;
   },
 
@@ -311,18 +319,13 @@ export const brandingApi = {
   // Delete custom logo (admin only)
   deleteLogo: async (): Promise<BrandingInfo> => {
     const response = await apiClient.delete<BrandingInfo>('/cabinet/branding/logo');
-    if (_logoBlobUrl) {
-      URL.revokeObjectURL(_logoBlobUrl);
-      _logoBlobUrl = null;
-    }
-    safeSession.removeItem(LOGO_PRELOADED_KEY);
+    clearLogoCache();
     return response.data;
   },
 
   // Get logo URL as blob (hides backend URL from DOM)
-  getLogoUrl: (_branding: BrandingInfo): string | null => {
-    return _logoBlobUrl;
-  },
+  getLogoUrl: (branding: BrandingInfo): string | null =>
+    branding.has_custom_logo && branding.logo_url ? getLogoBlobUrl(branding.logo_url) : null,
 
   // Get animation enabled (public, no auth required)
   getAnimationEnabled: async (): Promise<AnimationEnabled> => {

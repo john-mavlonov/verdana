@@ -99,7 +99,7 @@ def _mark_rich_admin_unavailable(error: Exception) -> None:
     _rich_unavailable = True
 
 
-def rich_footer_now(label: str = 'Remnawave Bedolaga Bot') -> str:
+def rich_footer_now(label: str = 'Remnawave 𝕍𝔼ℝ𝔻𝔸ℕ𝔸 𝔹𝕆𝕋') -> str:
     """Футер с меткой и временем: tg-time рендерится в таймзоне админа."""
     now = datetime.now(UTC)
     stamp = (

@@ -206,7 +206,7 @@ def render_startup_message(stats: _StartupStats, *, timestamp: str, texts: Texts
     """Классический вид (HTML): разделы деревом, внимание — отдельным блоком."""
     texts = texts or get_texts(settings.DEFAULT_LANGUAGE)
     lines = [
-        f'🚀 <b>Remnawave Bedolaga Bot</b> · <code>v{html.escape(stats.version)}</code>',
+        f'🚀 <b>Remnawave 𝕍𝔼ℝ𝔻𝔸ℕ𝔸 𝔹𝕆𝕋</b> · <code>v{html.escape(stats.version)}</code>',
         texts.t('STARTUP_NOTICE_003', '<i>Запущен и готов к работе</i>'),
     ]
     for title, rows in _sections(stats, texts=texts):
@@ -248,7 +248,7 @@ def render_startup_rich(stats: _StartupStats, texts: Texts | None = None) -> str
     if logo_url:
         blocks.append(f'<img src="{html.escape(logo_url, quote=True)}"/>')
     blocks += [
-        f'<h5>🚀 Remnawave Bedolaga Bot · v{html.escape(stats.version)}</h5>',
+        f'<h5>🚀 𝕍𝔼ℝ𝔻𝔸ℕ𝔸 𝔹𝕆𝕋 · v{html.escape(stats.version)}</h5>',
         texts.t('STARTUP_NOTICE_007', '<p>Запущен и готов к работе</p>'),
     ]
     attention = _attention(stats, texts=texts)
@@ -741,7 +741,7 @@ def render_shutdown_message(
         else ('🛑', texts.t('STARTUP_NOTICE_059', 'Бот остановлен'))
     )
     lines = [
-        f'{header_icon} <b>Remnawave Bedolaga Bot</b> · <code>v{html.escape(version)}</code>',
+        f'{header_icon} <b>Remnawave 𝕍𝔼ℝ𝔻𝔸ℕ𝔸 𝔹𝕆𝕋</b> · <code>v{html.escape(version)}</code>',
         f'<i>{header_text}</i>',
         '',
     ]
@@ -912,7 +912,7 @@ async def send_crash_notification(bot: Bot, error: Exception, traceback_str: str
         # Текст сообщения (escape HTML в error_type/message — они могут содержать <class ...>)
         message_text = texts.t(
             'STARTUP_NOTICE_018',
-            '<b>Remnawave Bedolaga Bot</b>\n\n❌ Бот упал с ошибкой\n\n<b>Тип:</b> <code>{v0}</code>\n<b>Сообщение:</b> <code>{v1}</code>\n',
+            '<b>Remnawave 𝕍𝔼ℝ𝔻𝔸ℕ𝔸 𝔹𝕆𝕋</b>\n\n❌ Бот упал с ошибкой\n\n<b>Тип:</b> <code>{v0}</code>\n<b>Сообщение:</b> <code>{v1}</code>\n',
         ).format(v0=html.escape(error_type), v1=html.escape(error_message[:CRASH_ERROR_PREVIEW_LENGTH]))
 
         # Добавляем рекомендации если есть

@@ -22,6 +22,7 @@ from app.config import settings
 from app.database.crud.system_setting import get_setting_value
 from app.database.models import SystemSetting, User
 from app.services.gift_purchase_service import GIFT_ENABLED_KEY, is_gift_enabled
+from app.utils.logo_fingerprint import logo_version
 
 from ..dependencies import get_cabinet_db, get_current_cabinet_user, require_permission
 from ..utils import app_icon, brand_monogram, favicon_tile
@@ -38,7 +39,7 @@ LOGO_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp', '.svg']
 
 # Settings keys
 BRANDING_NAME_KEY = 'CABINET_BRANDING_NAME'
-BRANDING_LOGO_KEY = 'CABINET_BRANDING_LOGO'  # Stores "custom" or "default"
+BRANDING_LOGO_KEY = 'CABINET_BRANDING_LOGO'  # Stores "custom:<version>" or "default"
 BRANDING_FONT_KEY = 'CABINET_BRANDING_FONT_FAMILY'
 BRANDING_LOGO_ENABLED_KEY = 'CABINET_BRANDING_LOGO_ENABLED'
 VIDEO_BACKGROUND_SETTINGS_KEY = 'CABINET_VIDEO_BACKGROUND_SETTINGS'
@@ -686,12 +687,16 @@ async def _branding_response(db: AsyncSession, name: str | None = None) -> Brand
     resolved_name = name if name is not None else await _resolve_branding_name(db)
     font_family = await get_setting_value(db, BRANDING_FONT_KEY)
     logo_enabled = await get_setting_value(db, BRANDING_LOGO_ENABLED_KEY)
-    custom_logo = has_custom_logo()
+    version = logo_version(get_logo_path())
+    if version:
+        logo_setting = await get_setting_value(db, BRANDING_LOGO_KEY)
+        if logo_setting and re.fullmatch(r'custom:[a-f0-9]{16}', logo_setting):
+            version = f'{version}-{logo_setting.removeprefix("custom:")}'
     return BrandingResponse(
         name=resolved_name,
-        logo_url='/cabinet/branding/logo' if custom_logo else None,
+        logo_url=f'/cabinet/branding/logo?v={version}' if version else None,
         logo_letter=_brand_letter(resolved_name),
-        has_custom_logo=custom_logo,
+        has_custom_logo=version is not None,
         font_family=font_family if font_family in BRAND_FONT_FAMILIES else 'inherit',
         logo_enabled=logo_enabled != 'false',
     )
@@ -705,15 +710,10 @@ def get_logo_path() -> Path | None:
     # Search for logo file with any supported extension
     for ext in LOGO_EXTENSIONS:
         logo_path = BRANDING_DIR / f'logo{ext}'
-        if logo_path.exists():
+        if logo_path.is_file():
             return logo_path
 
     return None
-
-
-def has_custom_logo() -> bool:
-    """Check if a custom logo exists."""
-    return get_logo_path() is not None
 
 
 # ============ Routes ============
@@ -1196,8 +1196,9 @@ async def upload_logo(
     logo_path = BRANDING_DIR / f'logo{extension}'
     await asyncio.to_thread(logo_path.write_bytes, content)
 
-    # Mark that we have a custom logo
-    await set_setting_value(db, BRANDING_LOGO_KEY, 'custom')
+    # Rapid uploads can share a filesystem timestamp and size.
+    version = hashlib.sha256(extension.encode() + content).hexdigest()[:16]
+    await set_setting_value(db, BRANDING_LOGO_KEY, f'custom:{version}')
 
     logger.info('Admin uploaded new logo', telegram_id=admin.telegram_id, logo_path=logo_path)
 

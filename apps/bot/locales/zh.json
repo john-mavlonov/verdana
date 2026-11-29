@@ -6848,7 +6848,7 @@
   "STARTUP_NOTICE_015": "配置了 <code>restart</code> 策略的 Docker 会重新启动机器人，请等待启动通知。",
   "STARTUP_NOTICE_016": "如果这是一次重启，请等待启动通知。",
   "STARTUP_NOTICE_017": "<blockquote>{v0} 如果几分钟后仍未收到通知，说明机器人尚未启动，请检查容器日志。</blockquote>",
-  "STARTUP_NOTICE_018": "<b>Remnawave Bedolaga Bot</b>\n\n❌ 机器人因错误崩溃\n\n<b>类型：</b> <code>{v0}</code>\n<b>消息：</b> <code>{v1}</code>\n",
+  "STARTUP_NOTICE_018": "<b>Remnawave 𝕍𝔼ℝ𝔻𝔸ℕ𝔸 𝔹𝕆𝕋</b>\n\n❌ 机器人因错误崩溃\n\n<b>类型：</b> <code>{v0}</code>\n<b>消息：</b> <code>{v1}</code>\n",
   "STARTUP_NOTICE_019": "Remnawave 面板未响应，订阅无法同步",
   "STARTUP_NOTICE_020": "维护模式已启用，用户会看到维护页面",
   "STARTUP_NOTICE_021": "等待回复的未关闭工单：{v0}",
