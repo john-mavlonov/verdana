@@ -406,7 +406,7 @@ export default function AdminPolicies() {
               <button
                 onClick={() => deleteMutation.mutate(deleteConfirm)}
                 disabled={deleteMutation.isPending}
-                className="rounded-lg bg-error-500 px-4 py-2 text-white transition-colors hover:bg-error-600 disabled:opacity-50"
+                className="rounded-lg bg-error-500 px-4 py-2 text-on-error transition-colors hover:bg-error-600 disabled:opacity-50"
               >
                 {deleteMutation.isPending
                   ? t('admin.policies.confirm.deleting')
