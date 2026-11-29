@@ -178,7 +178,7 @@ export default function Balance() {
     >
       <motion.div variants={staggerItem} className="flex items-center gap-3">
         <WebBackButton to="/" />
-        <h1 className="text-2xl font-bold text-dark-50 sm:text-3xl">{t('balance.title')}</h1>
+        <h1 className="video-readable-heading text-2xl font-bold text-dark-50 sm:text-3xl">{t('balance.title')}</h1>
       </motion.div>
 
       {/* Balance Card — flat surface; the giant numeric carries the
