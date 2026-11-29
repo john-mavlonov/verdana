@@ -14,6 +14,7 @@ import { useCloseOnSuccessNotification } from '../store/successNotification';
 import PurchaseCTAButton from '../components/subscription/PurchaseCTAButton';
 import { showsAddonOptions } from '../utils/legacySubscription';
 import { TrashIcon } from '../components/icons';
+import { usePurchasablePlans } from '@/hooks/usePurchasablePlans';
 import { DailyPausePanel } from '../components/subscription/manage/DailyPausePanel';
 import {
   canReissueLink,
@@ -108,8 +109,44 @@ export default function Subscription() {
     refetchOnMount: 'always',
   });
   const purchaseOptions = purchaseOptionsQuery.data;
+  const { canBuy: canBuyPlans } = usePurchasablePlans();
 
   const isTariffsMode = purchaseOptions?.sales_mode === 'tariffs';
+  // This is the same API availability check that each action uses internally.
+  // Do not display add-ons which the operator or the tariff has disabled.
+  const addonsEligible = Boolean(subscription && showsAddonOptions(subscription));
+  const { data: addDevicesOffer } = useQuery({
+    queryKey: ['device-price', 1, subscriptionId],
+    queryFn: () => subscriptionApi.getDevicePrice(1, subscriptionId),
+    enabled: addonsEligible && subscription?.device_limit !== 0,
+    staleTime: 30_000, refetchOnWindowFocus: true, retry: false,
+  });
+  const { data: reductionOffer } = useQuery({
+    queryKey: ['device-reduction-info', subscriptionId],
+    queryFn: () => subscriptionApi.getDeviceReductionInfo(subscriptionId),
+    enabled: addonsEligible && subscription?.device_limit !== 0,
+    staleTime: 30_000, refetchOnWindowFocus: true, retry: false,
+  });
+  const { data: topupPackages } = useQuery({
+    queryKey: ['traffic-packages', subscriptionId],
+    queryFn: () => subscriptionApi.getTrafficPackages(subscriptionId),
+    enabled: addonsEligible && (subscription?.traffic_limit_gb ?? 0) > 0,
+    staleTime: 30_000, refetchOnWindowFocus: true, retry: false,
+  });
+  const { data: manageCountries } = useQuery({
+    queryKey: ['countries', subscriptionId],
+    queryFn: () => subscriptionApi.getCountries(subscriptionId),
+    enabled: addonsEligible && purchaseOptions?.sales_mode === 'classic',
+    staleTime: 30_000, refetchOnWindowFocus: true, retry: false,
+  });
+  const showAddDevices = addonsEligible && addDevicesOffer?.available === true;
+  const showReduceDevices = addonsEligible && reductionOffer?.available === true &&
+    reductionOffer.can_reduce > 0;
+  const showBuyTraffic = addonsEligible && (topupPackages?.length ?? 0) > 0;
+  const showManageServers = addonsEligible && purchaseOptions?.sales_mode === 'classic' &&
+    Boolean(manageCountries?.countries.some((country) => country.is_available || country.is_connected));
+  const hasAvailableAddons = showAddDevices || showReduceDevices ||
+    showBuyTraffic || showManageServers;
 
   // Devices query for the home-style summary card. Keep the same cache key as
   // the device-management view so navigating between them reuses the result.
@@ -312,6 +349,11 @@ export default function Subscription() {
         subscription={subscription}
         isMultiTariff={isMultiTariff}
         isTariffsMode={isTariffsMode}
+        canBuyPlans={canBuyPlans}
+        canSwitchTariff={purchaseOptions?.sales_mode === 'tariffs'
+          ? (purchaseOptions.tariff_switch_upgrade_enabled !== false ||
+             purchaseOptions.tariff_switch_downgrade_enabled !== false)
+          : true}
       />
 
       {/* Delete expired subscription */}
@@ -335,90 +377,79 @@ export default function Subscription() {
           </div>
         )}
 
-      {/* Additional Options (Buy Devices) */}
-      {subscription && showsAddonOptions(subscription) && (
-        <div
-          className="relative overflow-hidden rounded-3xl"
+      {/* Available paid add-ons; each button disappears when its API says unavailable. */}
+      {subscription && hasAvailableAddons && (
+        <section
+          className="relative overflow-hidden rounded-3xl space-y-3"
           style={{
             background: g.cardBg,
             border: `1px solid ${g.cardBorder}`,
             boxShadow: g.shadow,
-            padding: '24px 28px',
+            padding: '20px',
           }}
         >
-          <h2 className="mb-4 text-base font-bold tracking-tight text-dark-50">
+          <h2 className="mb-3 text-base font-bold tracking-tight text-dark-50">
             {t('subscription.additionalOptions.title')}
           </h2>
-
-          {subscription.device_limit !== 0 && (
-            <>
-              <DeviceTopupSheet
-                open={showDeviceTopup}
-                onOpen={() => setShowDeviceTopup(true)}
-                onClose={() => setShowDeviceTopup(false)}
-                subscription={subscription}
-                subscriptionId={subscriptionId}
-                devicesToAdd={devicesToAdd}
-                onDevicesToAddChange={setDevicesToAdd}
-                purchaseOptions={purchaseOptions}
-                isDark={isDark}
-              />
-              <div className="mt-4">
-                <DeviceReductionSheet
-                  open={showDeviceReduction}
-                  onOpen={() => setShowDeviceReduction(true)}
-                  onClose={() => setShowDeviceReduction(false)}
-                  subscriptionPresent={!!subscription}
-                  subscriptionId={subscriptionId}
-                  targetDeviceLimit={targetDeviceLimit}
-                  onTargetDeviceLimitChange={setTargetDeviceLimit}
-                  isDark={isDark}
-                />
-              </div>
-            </>
+          {showAddDevices && (
+            <DeviceTopupSheet
+              open={showDeviceTopup}
+              onOpen={() => setShowDeviceTopup(true)}
+              onClose={() => setShowDeviceTopup(false)}
+              subscription={subscription}
+              subscriptionId={subscriptionId}
+              devicesToAdd={devicesToAdd}
+              onDevicesToAddChange={setDevicesToAdd}
+              purchaseOptions={purchaseOptions}
+              isDark={isDark}
+            />
           )}
-
-          {/* Buy Traffic */}
-          {subscription.traffic_limit_gb > 0 && (
-            <div className="mt-4">
-              <TrafficTopupSheet
-                open={showTrafficTopup}
-                onOpen={() => setShowTrafficTopup(true)}
-                onClose={() => {
-                  setShowTrafficTopup(false);
-                  if (searchParams.get('action') === 'traffic') {
-                    const nextParams = new URLSearchParams(searchParams);
-                    nextParams.delete('action');
-                    setSearchParams(nextParams, { replace: true });
-                  }
-                }}
-                subscription={subscription}
-                subscriptionId={subscriptionId}
-                selectedTrafficPackage={selectedTrafficPackage}
-                onSelectedTrafficPackageChange={setSelectedTrafficPackage}
-                purchaseOptions={purchaseOptions}
-                isDark={isDark}
-              />
-            </div>
+          {showReduceDevices && (
+            <DeviceReductionSheet
+              open={showDeviceReduction}
+              onOpen={() => setShowDeviceReduction(true)}
+              onClose={() => setShowDeviceReduction(false)}
+              subscriptionPresent
+              subscriptionId={subscriptionId}
+              targetDeviceLimit={targetDeviceLimit}
+              onTargetDeviceLimitChange={setTargetDeviceLimit}
+              isDark={isDark}
+            />
           )}
-
-          {/* Server Management - only in classic mode */}
-          {!isTariffsMode && (
-            <div className="mt-4">
-              <ServerManagementSheet
-                open={showServerManagement}
-                onOpen={() => setShowServerManagement(true)}
-                onClose={() => setShowServerManagement(false)}
-                subscription={subscription}
-                subscriptionId={subscriptionId}
-                selectedServers={selectedServersToUpdate}
-                onSelectedServersChange={setSelectedServersToUpdate}
-                purchaseOptions={purchaseOptions}
-                isDark={isDark}
-              />
-            </div>
+          {showBuyTraffic && (
+            <TrafficTopupSheet
+              open={showTrafficTopup}
+              onOpen={() => setShowTrafficTopup(true)}
+              onClose={() => {
+                setShowTrafficTopup(false);
+                if (searchParams.get('action') === 'traffic') {
+                  const nextParams = new URLSearchParams(searchParams);
+                  nextParams.delete('action');
+                  setSearchParams(nextParams, { replace: true });
+                }
+              }}
+              subscription={subscription}
+              subscriptionId={subscriptionId}
+              selectedTrafficPackage={selectedTrafficPackage}
+              onSelectedTrafficPackageChange={setSelectedTrafficPackage}
+              purchaseOptions={purchaseOptions}
+              isDark={isDark}
+            />
           )}
-        </div>
+          {showManageServers && (
+            <ServerManagementSheet
+              open={showServerManagement}
+              onOpen={() => setShowServerManagement(true)}
+              onClose={() => setShowServerManagement(false)}
+              subscription={subscription}
+              subscriptionId={subscriptionId}
+              selectedServers={selectedServersToUpdate}
+              onSelectedServersChange={setSelectedServersToUpdate}
+              purchaseOptions={purchaseOptions}
+              isDark={isDark}
+            />
+          )}
+        </section>
       )}
 
       {/* Reissue Subscription — standalone block, not dependent on device_limit */}
