@@ -706,7 +706,7 @@ export default function TopUpAmount() {
           <button
             type="button"
             onClick={handleOpenPayment}
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-success-500 font-bold text-white transition-colors hover:bg-success-400 active:bg-success-600"
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-success-500 font-bold text-on-success transition-colors hover:bg-success-400 active:bg-success-600"
           >
             <ExternalLinkIcon />
             <span>{t('balance.openPaymentPage')}</span>
