@@ -26,7 +26,7 @@ function ActionTile({ to, title, description, purchase = false }: {
 }) {
   const Icon = purchase ? PlusIcon : SubscriptionIcon;
   return (
-    <Link to={to} className={actionTileClass}>
+    <Link to={to} aria-label={title} className={actionTileClass}>
       <span className={actionTileIconClass}><Icon className="size-5" /></span>
       <span className="min-w-0 flex-1">
         <span className={actionTileTitleClass}>{title}</span>
