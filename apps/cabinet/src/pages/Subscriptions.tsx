@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Navigate, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { ClipboardIcon, GiftIcon, PlusIcon } from '@/components/icons';
+import { ClipboardIcon, PlusIcon } from '@/components/icons';
 import { subscriptionApi } from '../api/subscription';
 import { balanceApi } from '../api/balance';
 import { useTheme } from '../hooks/useTheme';
@@ -13,6 +13,9 @@ import { useAuthStore } from '../store/auth';
 import SubscriptionListCard from '../components/subscription/SubscriptionListCard';
 import TrialOfferCard from '../components/dashboard/TrialOfferCard';
 import { Skeleton, SkeletonGroup } from '@/components/ui/skeleton';
+import { SubscriptionIcon, ChevronRightIcon } from '@/components/icons';
+import { usePurchasablePlans } from '@/hooks/usePurchasablePlans';
+import { actionTileClass, actionTileIconClass, actionTileTitleClass, actionTileChevronClass, compactActionTileClass } from '@/components/ui/actionTileStyles';
 
 function EmptyState({ onBuy }: { onBuy: () => void }) {
   const { t } = useTranslation();
@@ -54,6 +57,7 @@ export default function Subscriptions() {
   const queryClient = useQueryClient();
   const refreshUser = useAuthStore((state) => state.refreshUser);
   const [trialError, setTrialError] = useState<string | null>(null);
+  const { canBuy: canBuyPlans } = usePurchasablePlans();
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['subscriptions-list'],
@@ -141,7 +145,7 @@ export default function Subscriptions() {
       <header className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-500/15 text-accent-400">
-            <GiftIcon className="h-5 w-5" aria-hidden="true" />
+            <SubscriptionIcon className="h-5 w-5" aria-hidden="true" />
           </span>
           <div className="min-w-0">
             <h1 className="video-readable-heading truncate text-xl font-bold" style={{ color: g.text }}>
@@ -151,17 +155,12 @@ export default function Subscriptions() {
           </div>
         </div>
         {/* «+ Купить ещё» — только если уже есть платная активная подписка */}
-        {!isLoading && hasActivePaid && (
+        {!isLoading && hasActivePaid && canBuyPlans && (
           <button
             onClick={() => navigate('/subscription/purchase')}
-            className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2 text-sm font-medium transition-colors"
-            style={{
-              background: 'rgba(var(--color-accent-400), 0.1)',
-              color: 'rgb(var(--color-accent-400))',
-              border: '1px solid rgba(var(--color-accent-400), 0.2)',
-            }}
+            className={compactActionTileClass}
           >
-            <PlusIcon className="h-4 w-4" />
+            <PlusIcon className="h-4 w-4 text-accent-400" />
             {t('subscriptions.buyAnother', 'Новый тариф')}
           </button>
         )}
@@ -169,13 +168,13 @@ export default function Subscriptions() {
 
       {/* Есть подписки, но платной активной нет (только триал/истёкшие) —
           даём ЯВНУЮ primary-кнопку покупки: мы продаём подписки. */}
-      {!isLoading && subscriptions.length > 0 && !hasActivePaid && (
-        <button
-          onClick={() => navigate('/subscription/purchase')}
-          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-accent-500 p-3.5 text-sm font-semibold text-on-accent transition-colors hover:bg-accent-600"
-        >
-          <PlusIcon className="h-5 w-5" />
-          {t('subscriptions.browsePlans', 'Посмотреть тарифы и купить подписку')}
+      {!isLoading && subscriptions.length > 0 && !hasActivePaid && canBuyPlans && (
+        <button onClick={() => navigate('/subscription/purchase')} className={actionTileClass}>
+          <span className={actionTileIconClass}><PlusIcon className="size-5" /></span>
+          <span className={`min-w-0 flex-1 ${actionTileTitleClass}`}>
+            {t('subscriptions.browsePlans', 'Посмотреть тарифы и купить подписку')}
+          </span>
+          <ChevronRightIcon className={actionTileChevronClass} />
         </button>
       )}
 
@@ -208,16 +207,18 @@ export default function Subscriptions() {
               в витрину — даём явный путь к покупке подписки. Раньше при
               доступном триале это был единственный экран без кнопки «Купить»
               (Telegram-баг #605056/#605063). */}
-          <button
-            onClick={() => navigate('/subscription/purchase')}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-accent-500 px-6 py-3 text-sm font-semibold text-on-accent transition-colors hover:bg-accent-600"
-          >
-            <PlusIcon className="h-5 w-5" />
-            {t('subscriptions.browsePlans', 'Посмотреть тарифы и купить подписку')}
-          </button>
+          {canBuyPlans && (
+            <button onClick={() => navigate('/subscription/purchase')} className={actionTileClass}>
+              <span className={actionTileIconClass}><PlusIcon className="size-5" /></span>
+              <span className={`min-w-0 flex-1 ${actionTileTitleClass}`}>
+                {t('subscriptions.browsePlans', 'Посмотреть тарифы и купить подписку')}
+              </span>
+              <ChevronRightIcon className={actionTileChevronClass} />
+            </button>
+          )}
         </div>
       )}
-      {hasNoSubscriptions && !trialLoading && !trialInfo?.is_available && (
+      {hasNoSubscriptions && !trialLoading && !trialInfo?.is_available && canBuyPlans && (
         <EmptyState onBuy={() => navigate('/subscription/purchase')} />
       )}
 
