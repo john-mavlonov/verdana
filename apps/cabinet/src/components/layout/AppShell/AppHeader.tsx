@@ -97,7 +97,7 @@ export function AppHeader({
               <BrandName
                 name={appName}
                 fontFamily={fontFamily}
-                className="truncate text-base font-semibold text-dark-100"
+                className="theme-brand-name truncate text-base font-semibold text-dark-100"
               />
             )}
           </Link>
