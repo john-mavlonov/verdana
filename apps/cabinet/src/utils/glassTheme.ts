@@ -9,18 +9,22 @@ const TEXT_VAR = '--color-dark-50';
 export function getGlassColors(isDark: boolean) {
   return {
     // Card container
+    // Glass surfaces use the operator's configured surface color. Fixed white
+    // left the UI permanently pale even when a different lightSurface was chosen.
     cardBg: isDark
-      ? 'linear-gradient(145deg, rgba(255,255,255,0.05) 0%, rgba(255,255,255,0.02) 100%)'
-      : 'linear-gradient(145deg, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0.88) 100%)',
-    cardBorder: isDark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.1)',
+      ? 'linear-gradient(145deg, rgba(var(--color-dark-800), 0.90) 0%, rgba(var(--color-dark-800), 0.82) 100%)'
+      : 'linear-gradient(145deg, rgba(var(--color-champagne-50), 0.97) 0%, rgba(var(--color-champagne-50), 0.92) 100%)',
+    cardBorder: isDark
+      ? 'rgba(var(--color-dark-600), 0.35)'
+      : 'rgba(var(--color-champagne-600), 0.2)',
 
     // Inner sections (cards within cards)
-    innerBg: isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.03)',
-    innerBorder: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.06)',
+    innerBg: isDark ? 'rgba(var(--color-dark-600), 0.12)' : 'rgba(var(--color-champagne-600), 0.08)',
+    innerBorder: isDark ? 'rgba(var(--color-dark-600), 0.20)' : 'rgba(var(--color-champagne-600), 0.15)',
 
     // Hover states
-    hoverBg: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)',
-    hoverBorder: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.1)',
+    hoverBg: isDark ? 'rgba(var(--color-dark-600), 0.2)' : 'rgba(var(--color-champagne-600), 0.12)',
+    hoverBorder: isDark ? 'rgba(var(--color-dark-600), 0.35)' : 'rgba(var(--color-champagne-600), 0.25)',
 
     // Text — из палитры оператора, а не зашитые белый/чёрный: иначе кастомный
     // цвет текста не доходил до дашборда и карточек подписок. Годится только
@@ -38,12 +42,12 @@ export function getGlassColors(isDark: boolean) {
     textGhost: `rgba(var(${TEXT_VAR}), ${isDark ? 0.08 : 0.06})`,
 
     // Progress bar track
-    trackBg: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)',
-    trackBorder: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.06)',
+    trackBg: isDark ? 'rgba(var(--color-dark-500), 0.15)' : 'rgba(var(--color-champagne-600), 0.14)',
+    trackBorder: isDark ? 'rgba(var(--color-dark-500), 0.15)' : 'rgba(var(--color-champagne-600), 0.15)',
 
     // Code blocks
-    codeBg: isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.04)',
-    codeBorder: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.06)',
+    codeBg: isDark ? 'rgba(var(--color-dark-600), 0.12)' : 'rgba(var(--color-champagne-600), 0.1)',
+    codeBorder: isDark ? 'rgba(var(--color-dark-600), 0.18)' : 'rgba(var(--color-champagne-600), 0.15)',
 
     // Glow effects — reduced in light mode
     glowAlpha: isDark ? '15' : '08',
