@@ -60,6 +60,17 @@ export default function AdminSettings() {
     queryFn: () => adminSettingsApi.getSettings(),
   });
   const regularSettings = useMemo(() => onlyRegularSettings(allSettings ?? []), [allSettings]);
+  const miniAppSearchMatches = useMemo(() => {
+    const query = searchQuery.toLowerCase().trim();
+    if (!query) return false;
+    return (allSettings ?? []).some((setting) => {
+      if (!isMiniAppSetting(setting)) return false;
+      const label = formatSettingKey(setting.name || setting.key).toLowerCase();
+      return setting.key.toLowerCase().includes(query) ||
+        label.includes(query) ||
+        t(`admin.settings.settingNames.${formatSettingKey(setting.name || setting.key)}`, label).toLowerCase().includes(query);
+    });
+  }, [allSettings, searchQuery, t]);
 
   // Find active tree info (group + child for tree sub-items)
   // No useMemo needed — SETTINGS_TREE is a static constant, iteration is trivial
@@ -180,13 +191,23 @@ export default function AdminSettings() {
     // If searching, always show search results regardless of active section
     if (searchQuery.trim()) {
       return (
-        <SettingsTab
-          categories={[]}
-          searchQuery={searchQuery}
-          filteredSettings={filteredSettings}
-          isFavorite={isFavorite}
-          toggleFavorite={toggleFavorite}
-        />
+        <div className="space-y-3">
+          {miniAppSearchMatches && (
+            <button type="button" onClick={() => { setActiveSection('miniapp'); setSearchQuery(''); }}
+              className="w-full rounded-xl border border-accent-500/30 bg-accent-500/10 p-4 text-left text-sm text-accent-300 hover:bg-accent-500/20">
+              📲 Telegram Mini App — найденная настройка находится в едином разделе. Нажмите, чтобы открыть его.
+            </button>
+          )}
+          {(filteredSettings.length > 0 || !miniAppSearchMatches) && (
+            <SettingsTab
+              categories={[]}
+              searchQuery={searchQuery}
+              filteredSettings={filteredSettings}
+              isFavorite={isFavorite}
+              toggleFavorite={toggleFavorite}
+            />
+          )}
+        </div>
       );
     }
 
@@ -245,7 +266,7 @@ export default function AdminSettings() {
         <SettingsSearchMobile
           searchQuery={searchQuery}
           setSearchQuery={setSearchQuery}
-          allSettings={regularSettings}
+          allSettings={allSettings}
           onSelectSetting={handleSelectSetting}
         />
         <SettingsSearchResults searchQuery={searchQuery} resultsCount={filteredSettings.length} />
@@ -277,7 +298,7 @@ export default function AdminSettings() {
             favoritesCount={favorites.length}
             searchQuery={searchQuery}
             onSearchChange={setSearchQuery}
-            allSettings={regularSettings}
+            allSettings={allSettings}
             onSelectSetting={handleSelectSetting}
           />
         </div>
