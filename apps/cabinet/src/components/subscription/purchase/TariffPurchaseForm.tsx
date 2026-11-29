@@ -21,6 +21,7 @@ import { customDaysPrice } from './customDaysPrice';
 import { usePlatform } from '../../../platform';
 import { openPaymentUrl } from '../../../utils/openPaymentUrl';
 import { getMonthlyPriceKopeks } from '../../../utils/pricing';
+import { localizedPeriodLabel } from '../../../utils/periodLabel';
 import { pickBestValue } from '../../../utils/bestValue';
 import InsufficientBalancePrompt from '../../InsufficientBalancePrompt';
 import type { Tariff, TariffGatewayPaymentMethod, TariffPeriod } from '../../../types';
@@ -204,7 +205,7 @@ export function TariffPurchaseForm({
   scrollIntoViewOnMount = true,
   onBack,
 }: TariffPurchaseFormProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { formatAmount, currencySymbol } = useCurrency();
@@ -1048,7 +1049,7 @@ export function TariffPurchaseForm({
                       <span className="min-w-0">
                         <span className="flex flex-wrap items-center gap-2">
                           <span className="text-base font-semibold text-dark-100">
-                            {period.label}
+                            {localizedPeriodLabel(period.days, period.label, i18n.language)}
                           </span>
                           {period.is_highlighted && <BestValueBadge />}
                           {displayDiscount != null && displayDiscount > 0 && (
@@ -1393,7 +1394,7 @@ export function TariffPurchaseForm({
                                 <>
                                   <div className="flex flex-wrap justify-between gap-x-3 text-sm text-dark-300">
                                     <span>
-                                      {t('subscription.baseTariff')}: {selectedTariffPeriod.label}
+                                      {t('subscription.baseTariff')}: {localizedPeriodLabel(selectedTariffPeriod.days, selectedTariffPeriod.label, i18n.language)}
                                     </span>
                                     <span>
                                       {formatPrice(selectedTariffPeriod.base_tariff_price_kopeks)}
@@ -1416,7 +1417,7 @@ export function TariffPurchaseForm({
                                 <div className="flex flex-wrap justify-between gap-x-3 text-sm text-dark-300">
                                   <span>
                                     {t('subscription.summary.period', {
-                                      label: selectedTariffPeriod.label,
+                                      label: localizedPeriodLabel(selectedTariffPeriod.days, selectedTariffPeriod.label, i18n.language),
                                     })}
                                   </span>
                                   <div className="flex items-center gap-2 whitespace-nowrap">
