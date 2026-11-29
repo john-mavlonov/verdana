@@ -1868,3 +1868,8 @@ html[data-video-contrast="on"] .video-brand-name {
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
 }
 
+
+html[data-video-contrast="on"] .video-readable-ticket-surface .video-readable-ticket-body a {
+  color: var(--video-contrast-action-text) !important;
+  text-decoration: underline;
+}
