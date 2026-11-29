@@ -11,7 +11,9 @@ export function isMiniAppSetting(setting: Pick<SettingDefinition, 'key' | 'categ
     setting.category.key === 'CONNECT_BUTTON' ||
     setting.key === 'MAIN_MENU_MODE' ||
     setting.key.startsWith('MENU_BUTTON_WEBAPP_') ||
-    setting.key === 'CABINET_REMNA_SUB_CONFIG'
+    setting.key === 'CABINET_REMNA_SUB_CONFIG' ||
+    setting.key === 'CABINET_ENABLED' ||
+    setting.key === 'CABINET_URL'
   );
 }
 
