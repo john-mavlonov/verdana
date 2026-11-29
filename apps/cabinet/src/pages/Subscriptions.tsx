@@ -144,7 +144,7 @@ export default function Subscriptions() {
             <GiftIcon className="h-5 w-5" aria-hidden="true" />
           </span>
           <div className="min-w-0">
-            <h1 className="truncate text-xl font-bold" style={{ color: g.text }}>
+            <h1 className="video-readable-heading truncate text-xl font-bold" style={{ color: g.text }}>
               {t('subscriptions.title', 'Мои подписки')}
             </h1>
             <p className="mt-1 text-xs text-dark-400">{t('subscriptions.description')}</p>
