@@ -158,6 +158,44 @@ export function VideoBackgroundRenderer() {
   });
 
   const src = data ? brandingApi.getVideoBackgroundUrl(data) : null;
+  const contrastActive = Boolean(data?.has_video && data?.enabled && src && data?.contrast_enabled);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const keys = [
+      '--video-contrast-text',
+      '--video-contrast-muted',
+      '--video-contrast-action-bg',
+      '--video-contrast-action-text',
+      '--video-contrast-card-bg',
+    ];
+    if (!contrastActive) {
+      root.removeAttribute('data-video-contrast');
+      keys.forEach((key) => root.style.removeProperty(key));
+      return;
+    }
+    const palette = [
+      data?.contrast_text || '#FFF4F6',
+      data?.contrast_muted || '#E2C7CD',
+      data?.contrast_action_bg || '#32151F',
+      data?.contrast_action_text || '#FFF4F6',
+      data?.contrast_card_bg || '#231117',
+    ];
+    keys.forEach((key, index) => root.style.setProperty(key, palette[index]));
+    root.setAttribute('data-video-contrast', 'on');
+    return () => {
+      root.removeAttribute('data-video-contrast');
+      keys.forEach((key) => root.style.removeProperty(key));
+    };
+  }, [
+    contrastActive,
+    data?.contrast_text,
+    data?.contrast_muted,
+    data?.contrast_action_bg,
+    data?.contrast_action_text,
+    data?.contrast_card_bg,
+  ]);
+
   if (!data?.has_video || !src) return null;
 
   return (
