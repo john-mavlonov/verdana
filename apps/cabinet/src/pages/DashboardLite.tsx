@@ -149,7 +149,7 @@ export default function DashboardLite() {
     return (
       <div className="mx-auto w-full max-w-lg pt-8">
         <div role="alert">
-          <h1 className="text-[28px] font-bold leading-[1.15] tracking-tight text-dark-50">
+          <h1 className="video-readable-heading text-[28px] font-bold leading-[1.15] tracking-tight text-dark-50">
             {t('lite.error.load', 'Не удалось загрузить данные')}
           </h1>
           <p className="mt-3 text-[15px] text-dark-400">
@@ -196,7 +196,7 @@ export default function DashboardLite() {
         />
       ) : (
         <section className="pb-7 pt-8">
-          <h1 className="text-[28px] font-bold leading-[1.15] tracking-tight text-dark-50">
+          <h1 className="video-readable-heading text-[28px] font-bold leading-[1.15] tracking-tight text-dark-50">
             {t(`lite.status.${status.key}`, {
               date: formatLiteDate(status.date),
             })}
@@ -309,7 +309,7 @@ function ManySubscriptions({ items }: ManySubscriptionsProps) {
 
   return (
     <section className="pb-2 pt-8">
-      <h1 className="text-[28px] font-bold leading-[1.15] tracking-tight text-dark-50">
+      <h1 className="video-readable-heading text-[28px] font-bold leading-[1.15] tracking-tight text-dark-50">
         {t('lite.status.many', 'Ваши подписки')}
       </h1>
       <div className="mt-6">
