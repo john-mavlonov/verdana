@@ -134,6 +134,16 @@ class BotConfigurationService:
         'REDIS_POOL_TIMEOUT',
     }
     READ_ONLY_KEYS: set[str] = set(ENV_ONLY_KEYS)
+    # Explicit, conservative requirements for integrations whose checkout cannot
+    # operate without these credentials. Other providers may have alternative
+    # credential modes and are intentionally only validated by their own flows.
+    ENABLED_INTEGRATION_REQUIREMENTS: ClassVar[dict[str, tuple[str, ...]]] = {
+        'YOOKASSA_ENABLED': ('YOOKASSA_SHOP_ID', 'YOOKASSA_SECRET_KEY'),
+        'CRYPTOBOT_ENABLED': ('CRYPTOBOT_API_TOKEN',),
+        'HELEKET_ENABLED': ('HELEKET_MERCHANT_ID', 'HELEKET_API_KEY'),
+        'CLOUDPAYMENTS_ENABLED': ('CLOUDPAYMENTS_PUBLIC_ID', 'CLOUDPAYMENTS_API_SECRET'),
+        'FREEKASSA_ENABLED': ('FREEKASSA_SHOP_ID', 'FREEKASSA_SECRET_WORD_1', 'FREEKASSA_SECRET_WORD_2'),
+    }
     PLAIN_TEXT_KEYS: set[str] = set()
     SECRET_URL_KEYS: ClassVar[set[str]] = {'DATABASE_URL', 'REDIS_URL'}
 
@@ -2039,6 +2049,19 @@ class BotConfigurationService:
             return False
 
     @classmethod
+    def _validate_enabled_integration(cls, key: str, value: Any) -> None:
+        """Refuse enabling known payment providers without their credentials."""
+        if key not in cls.ENABLED_INTEGRATION_REQUIREMENTS or not value:
+            return
+        missing = [
+            name
+            for name in cls.ENABLED_INTEGRATION_REQUIREMENTS[key]
+            if getattr(settings, name, None) in (None, '', 0)
+        ]
+        if missing:
+            raise ValueError(f'Сначала настройте обязательные параметры: {", ".join(missing)}')
+
+    @classmethod
     def _validate_connect_button_dependency(cls, key: str, value: Any) -> None:
         """Validate Web App dependencies without blocking corrections of legacy state."""
         if key == 'CONNECT_BUTTON_MODE':
@@ -2710,6 +2733,7 @@ class BotConfigurationService:
             parse_mirror_origins(value, strict=True)
 
         cls._validate_connect_button_dependency(key, value)
+        cls._validate_enabled_integration(key, value)
 
         from app.services.cispay_recurrent_guard import guard_cispay_credentials
 
