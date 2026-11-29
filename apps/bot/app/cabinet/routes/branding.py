@@ -349,6 +349,8 @@ class VideoBackgroundResponse(BaseModel):
     contrast_action_bg: str = '#32151F'
     contrast_action_text: str = '#FFF4F6'
     contrast_card_bg: str = '#231117'
+    contrast_badge_bg: str = '#FFE4A3'
+    contrast_badge_text: str = '#352400'
     has_video: bool = False
     video_url: str | None = None
 
@@ -364,8 +366,10 @@ class VideoBackgroundUpdate(BaseModel):
     contrast_action_bg: str | None = None
     contrast_action_text: str | None = None
     contrast_card_bg: str | None = None
+    contrast_badge_bg: str | None = None
+    contrast_badge_text: str | None = None
 
-    @field_validator('overlay_color', 'contrast_text', 'contrast_muted', 'contrast_action_bg', 'contrast_action_text', 'contrast_card_bg')
+    @field_validator('overlay_color', 'contrast_text', 'contrast_muted', 'contrast_action_bg', 'contrast_action_text', 'contrast_card_bg', 'contrast_badge_bg', 'contrast_badge_text')
     @classmethod
     def validate_overlay_color(cls, value: str | None) -> str | None:
         if value is not None and not re.fullmatch(r'#[0-9a-fA-F]{6}', value):
@@ -1372,6 +1376,8 @@ async def _video_background_settings(db: AsyncSession) -> dict[str, bool | str |
         'contrast_action_bg': '#32151F',
         'contrast_action_text': '#FFF4F6',
         'contrast_card_bg': '#231117',
+        'contrast_badge_bg': '#FFE4A3',
+        'contrast_badge_text': '#352400',
     }
     contrast_colors = {}
     for key, fallback in defaults.items():
