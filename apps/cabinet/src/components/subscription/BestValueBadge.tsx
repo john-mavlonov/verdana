@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { StarIcon } from '@/components/icons';
 
 /**
- * Отметка периода, выбранного оператором как самый выгодный.
+ * Отметка периода, рекомендованного оператором.
  *
  * Цвет намеренно не accent и не success: accent уже означает «этот вариант
  * выбран», success — размер скидки. Третий смысл третьим цветом, иначе рядом со
@@ -13,7 +13,7 @@ export function BestValueBadge({ className }: { className?: string }) {
 
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full bg-urgent-400/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-urgent-400 ${className ?? ''}`}
+      className={`inline-flex items-center gap-1 rounded-full bg-urgent-400 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#241A00] ${className ?? ''}`}
     >
       <StarIcon filled className="h-3 w-3" />
       {t('subscription.bestValue')}
