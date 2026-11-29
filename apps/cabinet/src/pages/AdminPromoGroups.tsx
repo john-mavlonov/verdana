@@ -248,7 +248,7 @@ export default function AdminPromoGroups() {
               </button>
               <button
                 onClick={() => deleteMutation.mutate(deleteConfirm)}
-                className="rounded-lg bg-error-500 px-4 py-2 text-white transition-colors hover:bg-error-600"
+                className="rounded-lg bg-error-500 px-4 py-2 text-on-error transition-colors hover:bg-error-600"
               >
                 {t('admin.promoGroups.confirm.delete')}
               </button>
