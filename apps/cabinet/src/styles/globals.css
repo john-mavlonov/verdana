@@ -1809,3 +1809,52 @@ input[type="checkbox"]:hover:not(:checked) {
     animation: none;
   }
 }
+
+
+/* Opt-in contrast palette for *content directly over a video background*.
+   Never recolor arbitrary cards or the user's light/dark theme. The attribute
+   and inline variables are removed when the admin disables the feature.
+   Only explicitly marked components participate, so legacy CSS is preserved. */
+html[data-video-contrast="on"] .video-readable-heading {
+  color: var(--video-contrast-text) !important;
+  text-shadow: 0 1px 5px rgba(0, 0, 0, 0.6);
+}
+
+html[data-video-contrast="on"] .video-readable-muted,
+html[data-video-contrast="on"] .video-readable-ticket-meta {
+  color: var(--video-contrast-muted) !important;
+}
+
+html[data-video-contrast="on"] .video-readable-link {
+  color: var(--video-contrast-action-text) !important;
+  text-decoration-color: currentColor;
+  text-underline-offset: 3px;
+}
+
+html[data-video-contrast="on"] .video-readable-secondary-action {
+  color: var(--video-contrast-action-text) !important;
+  background-color: var(--video-contrast-action-bg) !important;
+  border: 1px solid var(--video-contrast-muted) !important;
+  opacity: 1 !important;
+}
+
+html[data-video-contrast="on"] .video-readable-secondary-action:hover,
+html[data-video-contrast="on"] .video-readable-secondary-action:focus-visible {
+  filter: brightness(1.16);
+  outline-offset: 3px;
+}
+
+html[data-video-contrast="on"] .video-readable-ticket-surface {
+  background-color: var(--video-contrast-card-bg) !important;
+  border: 1px solid var(--video-contrast-muted) !important;
+  color: var(--video-contrast-text);
+}
+
+html[data-video-contrast="on"] .video-readable-ticket-surface .video-readable-ticket-body {
+  color: var(--video-contrast-text) !important;
+}
+
+html[data-video-contrast="on"] .video-readable-ticket-surface .video-readable-ticket-meta {
+  color: var(--video-contrast-muted) !important;
+}
+
