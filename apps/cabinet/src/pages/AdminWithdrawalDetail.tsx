@@ -309,7 +309,7 @@ export default function AdminWithdrawalDetail() {
             <button
               onClick={() => approveMutation.mutate()}
               disabled={approveMutation.isPending}
-              className="flex-1 rounded-lg bg-success-500 px-4 py-3 font-medium text-white transition-colors hover:bg-success-600 disabled:opacity-50"
+              className="flex-1 rounded-lg bg-success-500 px-4 py-3 font-medium text-on-success transition-colors hover:bg-success-600 disabled:opacity-50"
             >
               {approveMutation.isPending
                 ? t('admin.withdrawals.detail.approving')
@@ -325,7 +325,7 @@ export default function AdminWithdrawalDetail() {
                   },
                 })
               }
-              className="flex-1 rounded-lg bg-error-500 px-4 py-3 font-medium text-white transition-colors hover:bg-error-600"
+              className="flex-1 rounded-lg bg-error-500 px-4 py-3 font-medium text-on-error transition-colors hover:bg-error-600"
             >
               {t('admin.withdrawals.detail.reject')}
             </button>
