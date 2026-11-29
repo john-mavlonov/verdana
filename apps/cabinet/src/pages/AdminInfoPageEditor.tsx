@@ -1098,7 +1098,7 @@ export default function AdminInfoPageEditor() {
                   'min-h-[44px] rounded-lg px-4 py-2.5 text-sm font-medium transition-colors',
                   pageType === pt
                     ? pt === 'faq'
-                      ? 'bg-warning-500 text-white'
+                      ? 'bg-warning-500 text-on-warning'
                       : 'bg-accent-500 text-on-accent'
                     : 'bg-dark-700 text-dark-300 hover:bg-dark-600 hover:text-dark-100',
                 )}
