@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { adminSettingsApi, type SettingDefinition } from '../../api/adminSettings';
 import { SettingsTableRow } from './SettingsTableRow';
+import { isMiniAppSetting } from './miniAppSettingKeys';
 
 interface MiniAppSettingsTabProps {
   settings: SettingDefinition[];
@@ -83,7 +84,19 @@ const SECTIONS: { title: string; caption: string; keys: string[] }[] = [
   {
     title: 'Дополнительные параметры',
     caption: 'Для открытия Mini App из группового чата короткое имя должно быть зарегистрировано через BotFather.',
-    keys: ['MINIAPP_APP_SHORT_NAME', 'MINIAPP_STATIC_PATH', 'CABINET_ENABLED'],
+    keys: [
+      'MINIAPP_APP_SHORT_NAME',
+      'MINIAPP_STATIC_PATH',
+      'CABINET_REMNA_SUB_CONFIG',
+      'MINIAPP_TICKETS_ENABLED',
+      'MINIAPP_SUPPORT_TYPE',
+      'MINIAPP_SUPPORT_URL',
+      'MINIAPP_SERVICE_NAME_RU',
+      'MINIAPP_SERVICE_NAME_EN',
+      'MINIAPP_SERVICE_DESCRIPTION_RU',
+      'MINIAPP_SERVICE_DESCRIPTION_EN',
+      'CABINET_ENABLED',
+    ],
   },
 ];
 
@@ -105,6 +118,10 @@ export function MiniAppSettingsTab({ settings, isFavorite, toggleFavorite }: Min
     retry: false,
   });
   const statuses = evaluateMiniAppSettings(settings);
+  const knownKeys = new Set(SECTIONS.flatMap((section) => section.keys));
+  const additionalSettings = settings.filter(
+    (setting) => isMiniAppSetting(setting) && !knownKeys.has(setting.key),
+  );
   const russian = i18n.language.toLowerCase().startsWith('ru');
 
   const save = useMutation({
@@ -311,10 +328,37 @@ export function MiniAppSettingsTab({ settings, isFavorite, toggleFavorite }: Min
           </section>
         );
       })}
-      <p className="text-xs text-dark-500">
+      {additionalSettings.length > 0 && (
+        <section className="overflow-hidden rounded-xl border border-dark-700/50">
+          <div className="border-b border-dark-700/40 bg-dark-800/50 px-4 py-3">
+            <h3 className="text-sm font-semibold text-dark-100">
+              {russian ? 'Другие параметры Mini App' : 'Other Mini App settings'}
+            </h3>
+            <p className="mt-1 text-xs text-dark-400">
+              {russian
+                ? 'Новые параметры этого раздела появляются здесь автоматически и больше не дублируются в других категориях.'
+                : 'New Mini App controls appear here automatically, without duplicate legacy entries.'}
+            </p>
+          </div>
+          {additionalSettings.map((setting, index) => (
+            <SettingsTableRow
+              key={setting.key}
+              setting={setting}
+              isFavorite={isFavorite(setting.key)}
+              onToggleFavorite={() => toggleFavorite(setting.key)}
+              onUpdate={(value) => save.mutate({ key: setting.key, value })}
+              onReset={() => reset.mutate(setting.key)}
+              isUpdating={save.isPending}
+              isResetting={reset.isPending}
+              isLast={index === additionalSettings.length - 1}
+            />
+          ))}
+        </section>
+      )}
+      <p className="text-xs leading-relaxed text-dark-500">
         {russian
-          ? 'Остальные параметры остаются доступны через стандартные разделы настроек.'
-          : 'All settings remain available in the standard settings sections.'}
+          ? 'Все параметры Mini App теперь редактируются здесь. Данные в PostgreSQL сохранены: изменено только расположение полей.'
+          : 'All Mini App options are now edited here; PostgreSQL data is unchanged.'}
       </p>
     </div>
   );
