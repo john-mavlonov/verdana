@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { brandingApi } from '@/api/branding';
 import { Toggle } from './Toggle';
+import { VideoContrastControls } from './VideoContrastControls';
 
 export function VideoBackgroundEditor() {
   const { t } = useTranslation();
@@ -206,6 +207,11 @@ export function VideoBackgroundEditor() {
               className="w-full cursor-pointer accent-accent-500 disabled:cursor-not-allowed disabled:opacity-50"
             />
           </div>
+          <VideoContrastControls
+            data={data}
+            disabled={settingsMutation.isPending}
+            onUpdate={(changes) => settingsMutation.mutate(changes)}
+          />
         </div>
       )}
 
