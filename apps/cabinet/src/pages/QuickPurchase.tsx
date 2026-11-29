@@ -1157,7 +1157,7 @@ export default function QuickPurchase() {
           transition={{ duration: 0.5 }}
           className="mb-10 text-center"
         >
-          <h1 className="text-3xl font-bold tracking-tight text-dark-50 sm:text-4xl">
+          <h1 className="video-readable-heading text-3xl font-bold tracking-tight text-dark-50 sm:text-4xl">
             {config.title}
           </h1>
           {config.subtitle && (
