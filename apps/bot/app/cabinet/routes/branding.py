@@ -342,6 +342,13 @@ class VideoBackgroundResponse(BaseModel):
     sound: bool = False
     overlay_color: str = '#000000'
     overlay_opacity: int = Field(default=0, ge=0, le=100)
+    # Optional visual layer: disabling it restores unmodified legacy CSS.
+    contrast_enabled: bool = False
+    contrast_text: str = '#FFF4F6'
+    contrast_muted: str = '#E2C7CD'
+    contrast_action_bg: str = '#32151F'
+    contrast_action_text: str = '#FFF4F6'
+    contrast_card_bg: str = '#231117'
     has_video: bool = False
     video_url: str | None = None
 
@@ -351,8 +358,14 @@ class VideoBackgroundUpdate(BaseModel):
     sound: bool | None = None
     overlay_color: str | None = None
     overlay_opacity: int | None = Field(default=None, ge=0, le=100, strict=True)
+    contrast_enabled: bool | None = None
+    contrast_text: str | None = None
+    contrast_muted: str | None = None
+    contrast_action_bg: str | None = None
+    contrast_action_text: str | None = None
+    contrast_card_bg: str | None = None
 
-    @field_validator('overlay_color')
+    @field_validator('overlay_color', 'contrast_text', 'contrast_muted', 'contrast_action_bg', 'contrast_action_text', 'contrast_card_bg')
     @classmethod
     def validate_overlay_color(cls, value: str | None) -> str | None:
         if value is not None and not re.fullmatch(r'#[0-9a-fA-F]{6}', value):
@@ -1351,11 +1364,29 @@ async def _video_background_settings(db: AsyncSession) -> dict[str, bool | str |
     if type(overlay_opacity) is not int or not 0 <= overlay_opacity <= 100:
         overlay_opacity = 0
 
+    # The feature is opt-in. Old JSON records without these keys behave
+    # exactly as before, and disabling it does not touch the user's theme.
+    defaults = {
+        'contrast_text': '#FFF4F6',
+        'contrast_muted': '#E2C7CD',
+        'contrast_action_bg': '#32151F',
+        'contrast_action_text': '#FFF4F6',
+        'contrast_card_bg': '#231117',
+    }
+    contrast_colors = {}
+    for key, fallback in defaults.items():
+        selected = values.get(key)
+        contrast_colors[key] = (
+            selected if isinstance(selected, str) and re.fullmatch(r'#[0-9a-fA-F]{6}', selected)
+            else fallback
+        )
     return {
         'enabled': bool(values.get('enabled', False)),
         'sound': bool(values.get('sound', False)),
         'overlay_color': overlay_color,
         'overlay_opacity': overlay_opacity,
+        'contrast_enabled': values.get('contrast_enabled') is True,
+        **contrast_colors,
     }
 
 
