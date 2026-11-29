@@ -319,14 +319,7 @@ async def diagnose_config(
             drift.append({'key': key, 'source': service.get_setting_source(key), 'differs_from_env': True, 'invalid': False})
 
     dependencies = []
-    rules = {
-        'YOOKASSA_ENABLED': ('YOOKASSA_SHOP_ID', 'YOOKASSA_SECRET_KEY'),
-        'CRYPTOBOT_ENABLED': ('CRYPTOBOT_API_TOKEN',),
-        'HELEKET_ENABLED': ('HELEKET_MERCHANT_ID', 'HELEKET_API_KEY'),
-        'CLOUDPAYMENTS_ENABLED': ('CLOUDPAYMENTS_PUBLIC_ID', 'CLOUDPAYMENTS_API_SECRET'),
-        'FREEKASSA_ENABLED': ('FREEKASSA_SHOP_ID', 'FREEKASSA_SECRET_WORD_1', 'FREEKASSA_SECRET_WORD_2'),
-    }
-    for enabled_field, required in rules.items():
+    for enabled_field, required in service.ENABLED_INTEGRATION_REQUIREMENTS.items():
         if bool(getattr(settings, enabled_field, False)):
             missing = [key for key in required if getattr(settings, key, None) in (None, '', 0)]
             if missing:
