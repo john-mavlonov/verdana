@@ -48,7 +48,7 @@ export default function LegalConsent({
           <label
             key={document}
             htmlFor={inputId}
-            className="flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed text-dark-400"
+            className="video-readable-muted flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed text-dark-400"
           >
             <input
               id={inputId}
@@ -65,7 +65,7 @@ export default function LegalConsent({
                   href={href}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-accent-400 underline underline-offset-2 transition-colors hover:text-accent-300"
+                  className="video-readable-link text-accent-400 underline underline-offset-2 transition-colors hover:text-accent-300"
                   onClick={(e) => e.stopPropagation()}
                 >
                   {title}
