@@ -197,3 +197,37 @@ describe('applyThemeColors: подсказка первой отрисовки',
     }
   });
 });
+
+describe('operator-selected text/surface pairs', () => {
+  it('prevents white-on-white in light theme using existing lightText and lightSurface', () => {
+    const vars = computeThemeCssVars({
+      ...DEFAULT_THEME_COLORS,
+      lightSurface: '#FFF8F5',
+      lightText: '#FFFFFF',
+      lightTextSecondary: '#FFFDFB',
+    });
+    const text = parseTriplet(vars['--color-champagne-950']);
+    const secondary = parseTriplet(vars['--color-champagne-600']);
+    const surface = parseTriplet(vars['--color-champagne-50']);
+    expect(contrast(text, surface)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(secondary, surface)).toBeGreaterThanOrEqual(4.5);
+    expect(vars['--color-light-text']).not.toBe('#FFFFFF');
+  });
+
+  it('prevents dark-on-dark in dark theme without adding more admin settings', () => {
+    const vars = computeThemeCssVars({
+      ...DEFAULT_THEME_COLORS,
+      darkSurface: '#121219',
+      darkText: '#0B0B11',
+      darkTextSecondary: '#17171B',
+    });
+    expect(contrast(
+      parseTriplet(vars['--color-dark-50']),
+      parseTriplet(vars['--color-dark-800']),
+    )).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(
+      parseTriplet(vars['--color-dark-400']),
+      parseTriplet(vars['--color-dark-800']),
+    )).toBeGreaterThanOrEqual(4.5);
+  });
+});
