@@ -25,6 +25,7 @@ import { SettingsTreeSidebar } from '../components/admin/SettingsTreeSidebar';
 import { SettingsMobileTabs } from '../components/admin/SettingsMobileTabs';
 import { SettingsSearchMobile, SettingsSearchResults } from '../components/admin/SettingsSearch';
 import { BackIcon, ChevronRightIcon } from '@/components/icons';
+import { isMiniAppSetting, onlyRegularSettings } from '../components/admin/miniAppSettingKeys';
 
 export default function AdminSettings() {
   const { t, i18n } = useTranslation();
@@ -37,6 +38,8 @@ export default function AdminSettings() {
     () => findSettingsSection(searchParams.get('section')) ?? 'branding',
   );
   const [searchQuery, setSearchQuery] = useState('');
+  // Mini App controls have a single editable location. Hide them from every
+  // legacy category, ordinary search and favorites, without changing the API/DB.
 
   // Favorites hook
   const { favorites, toggleFavorite, isFavorite } = useFavoriteSettings();
@@ -56,6 +59,7 @@ export default function AdminSettings() {
     queryKey: ['admin-settings', i18n.language],
     queryFn: () => adminSettingsApi.getSettings(),
   });
+  const regularSettings = useMemo(() => onlyRegularSettings(allSettings ?? []), [allSettings]);
 
   // Find active tree info (group + child for tree sub-items)
   // No useMemo needed — SETTINGS_TREE is a static constant, iteration is trivial
@@ -83,7 +87,7 @@ export default function AdminSettings() {
     const mappedCategories = isOtherSection ? getMappedCategoryKeys() : null;
     const categoryMap = new Map<string, SettingDefinition[]>();
 
-    for (const setting of allSettings) {
+    for (const setting of regularSettings) {
       const belongsHere = mappedCategories
         ? !mappedCategories.has(setting.category.key)
         : categoryKeys.includes(setting.category.key);
@@ -101,7 +105,7 @@ export default function AdminSettings() {
       settings,
     }));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- activeTreeInfo derived from activeSection
-  }, [activeSection, allSettings, t]);
+  }, [activeSection, allSettings, regularSettings, t]);
 
   // Filter settings for search - GLOBAL search across all settings
   const filteredSettings = useMemo(() => {
@@ -110,7 +114,7 @@ export default function AdminSettings() {
     const q = searchQuery.toLowerCase().trim();
     if (!q) return [];
 
-    return allSettings.filter((s) => {
+    return regularSettings.filter((s) => {
       if (s.key.toLowerCase().includes(q)) return true;
       if (s.name?.toLowerCase().includes(q)) return true;
       const formattedKey = formatSettingKey(s.name || s.key);
@@ -121,13 +125,13 @@ export default function AdminSettings() {
       if (categoryLabel.toLowerCase().includes(q)) return true;
       return false;
     });
-  }, [allSettings, searchQuery, t]);
+  }, [allSettings, regularSettings, searchQuery, t]);
 
   // Favorite settings
   const favoriteSettings = useMemo(() => {
     if (!allSettings || !Array.isArray(allSettings)) return [];
-    return allSettings.filter((s: SettingDefinition) => favorites.includes(s.key));
-  }, [allSettings, favorites]);
+    return regularSettings.filter((s: SettingDefinition) => favorites.includes(s.key));
+  }, [allSettings, regularSettings, favorites]);
 
   // Count of modified settings
   const modifiedCount = useMemo(() => {
@@ -144,6 +148,11 @@ export default function AdminSettings() {
   // Handle setting selection from autocomplete
   const handleSelectSetting = useCallback(
     (setting: SettingDefinition) => {
+      if (isMiniAppSetting(setting)) {
+        setActiveSection('miniapp');
+        setSearchQuery('');
+        return;
+      }
       const location = findTreeLocation(setting.category.key);
       if (location) {
         setActiveSection(location.subItemId);
@@ -236,7 +245,7 @@ export default function AdminSettings() {
         <SettingsSearchMobile
           searchQuery={searchQuery}
           setSearchQuery={setSearchQuery}
-          allSettings={allSettings}
+          allSettings={regularSettings}
           onSelectSetting={handleSelectSetting}
         />
         <SettingsSearchResults searchQuery={searchQuery} resultsCount={filteredSettings.length} />
@@ -268,7 +277,7 @@ export default function AdminSettings() {
             favoritesCount={favorites.length}
             searchQuery={searchQuery}
             onSearchChange={setSearchQuery}
-            allSettings={allSettings}
+            allSettings={regularSettings}
             onSelectSetting={handleSelectSetting}
           />
         </div>
