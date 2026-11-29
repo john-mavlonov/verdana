@@ -57,7 +57,7 @@ export default function TrialOfferCard({
           borderRadius: '50%',
           background: isFree
             ? 'radial-gradient(circle, rgba(var(--color-accent-400), 0.08) 0%, transparent 70%)'
-            : 'radial-gradient(circle, rgba(255,184,0,0.07) 0%, transparent 70%)',
+            : 'radial-gradient(circle, rgba(var(--color-warning-500),0.07) 0%, transparent 70%)',
           transition: 'background 0.5s ease',
         }}
         aria-hidden="true"
@@ -84,13 +84,13 @@ export default function TrialOfferCard({
           background: isDark
             ? isFree
               ? 'linear-gradient(135deg, rgba(var(--color-accent-900), 0.5), rgba(var(--color-accent-950), 0.6))'
-              : 'linear-gradient(135deg, #3a3020, #282418)'
+              : 'linear-gradient(135deg, rgba(var(--color-warning-800), 0.5), rgba(var(--color-warning-950), 0.6))'
             : isFree
               ? 'linear-gradient(135deg, rgba(var(--color-accent-400), 0.15), rgba(var(--color-accent-400), 0.08))'
-              : 'linear-gradient(135deg, rgba(255,184,0,0.15), rgba(255,184,0,0.08))',
+              : 'linear-gradient(135deg, rgba(var(--color-warning-500), 0.15), rgba(var(--color-warning-500), 0.08))',
           border: isFree
             ? '1px solid rgba(var(--color-accent-400), 0.25)'
-            : '1px solid rgba(255,184,0,0.25)',
+            : '1px solid rgba(var(--color-warning-500),0.25)',
           transition: 'all 0.5s ease',
         }}
       >
@@ -216,9 +216,9 @@ export default function TrialOfferCard({
             disabled={activateTrialMutation.isPending}
             className="w-full rounded-[14px] py-4 text-base font-bold tracking-tight transition-all duration-300 disabled:opacity-50"
             style={{
-              background: 'linear-gradient(135deg, #FFB800, #FF8C42)',
-              color: '#1a1200',
-              boxShadow: '0 4px 20px rgba(255,184,0,0.2)',
+              background: 'linear-gradient(135deg, rgb(var(--color-warning-500)), rgb(var(--color-warning-600)))',
+              color: 'rgb(var(--color-on-warning))',
+              boxShadow: '0 4px 20px rgba(var(--color-warning-500),0.2)',
             }}
           >
             {activateTrialMutation.isPending
@@ -230,9 +230,9 @@ export default function TrialOfferCard({
             to="/balance"
             className="block w-full rounded-[14px] py-4 text-center text-base font-bold tracking-tight transition-all duration-300"
             style={{
-              background: 'linear-gradient(135deg, #FFB800, #FF8C42)',
-              color: '#1a1200',
-              boxShadow: '0 4px 20px rgba(255,184,0,0.2)',
+              background: 'linear-gradient(135deg, rgb(var(--color-warning-500)), rgb(var(--color-warning-600)))',
+              color: 'rgb(var(--color-on-warning))',
+              boxShadow: '0 4px 20px rgba(var(--color-warning-500),0.2)',
             }}
           >
             {t('subscription.trial.topUpToActivate')}
@@ -249,12 +249,12 @@ export default function TrialOfferCard({
                   background:
                     'linear-gradient(135deg, rgba(var(--color-accent-400), 0.12) 0%, rgba(var(--color-accent-400), 0.04) 100%)',
                   border: '1px solid rgba(var(--color-accent-400), 0.25)',
-                  color: '#fff',
+                  color: 'rgb(var(--color-accent-400))',
                 }
               : {
                   background:
                     'linear-gradient(135deg, rgb(var(--color-accent-400)), rgb(var(--color-accent-500)))',
-                  color: '#0a2a1e',
+                  color: 'rgb(var(--color-on-accent))',
                   boxShadow: '0 4px 20px rgba(var(--color-accent-400), 0.25)',
                 }
           }
