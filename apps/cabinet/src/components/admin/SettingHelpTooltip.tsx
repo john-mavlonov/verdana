@@ -67,6 +67,24 @@ export function SettingHelpTooltip({ setting, displayName }: SettingHelpTooltipP
               {description || 'Описание для этого параметра пока не подготовлено. Проверьте формат значения и связанные настройки ниже.'}
             </DialogDescription>
           </div>
+          {setting.choices && setting.choices.length > 0 && (
+            <section>
+              <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-dark-400">
+                Возможные значения
+              </h4>
+              <div className="space-y-2">
+                {setting.choices.map((choice) => (
+                  <div key={String(choice.value)} className="rounded-lg bg-dark-800/60 px-3 py-2">
+                    <p className="text-sm font-medium text-dark-200">{choice.label}</p>
+                    {choice.description && (
+                      <p className="mt-1 text-xs leading-5 text-dark-400">{choice.description}</p>
+                    )}
+                    <code className="mt-1 block break-all text-[11px] text-dark-500">{String(choice.value)}</code>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
           {details.map(({ label, value, warning }) => (
             <section key={label} className={warning ? 'rounded-xl border border-warning-500/25 bg-warning-500/5 p-3' : ''}>
               <h4 className={`mb-1.5 text-xs font-semibold uppercase tracking-wide ${warning ? 'text-warning-400' : 'text-dark-400'}`}>
