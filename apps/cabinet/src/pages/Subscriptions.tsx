@@ -144,7 +144,7 @@ export default function Subscriptions() {
       {/* Header */}
       <header className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-500/15 text-accent-400">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-500/50 text-accent-400">
             <SubscriptionIcon className="h-5 w-5" aria-hidden="true" />
           </span>
           <div className="min-w-0">
