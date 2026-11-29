@@ -30,16 +30,16 @@ export function getGlassColors(isDark: boolean) {
     // цвет текста не доходил до дашборда и карточек подписок. Годится только
     // для CSS-свойств: в SVG-атрибутах var() не раскрывается — там передавать
     // через style={{ stroke }}.
-    text: `rgb(var(${TEXT_VAR}))`,
+    text: isDark ? `rgb(var(${TEXT_VAR}))` : 'rgb(var(--color-champagne-950))',
     // Вторичный текст — готовые токены палитры, а не доля основного цвета.
     // Доля (0.4 / 0.3 / 0.25) давала контраст 3.4 и ниже: подписи «Трафик»,
     // «104.0 / 1500 ГБ» и дата в карточке подписки читались с трудом. Токены
     // dark-400/500 клампятся по контрасту в applyThemeColors, поэтому остаются
     // читаемыми на любой палитре оператора.
-    textSecondary: 'rgb(var(--color-dark-400))',
-    textMuted: 'rgb(var(--color-dark-500))',
-    textFaint: 'rgb(var(--color-dark-500))',
-    textGhost: `rgba(var(${TEXT_VAR}), ${isDark ? 0.08 : 0.06})`,
+    textSecondary: isDark ? 'rgb(var(--color-dark-400))' : 'rgb(var(--color-champagne-600))',
+    textMuted: isDark ? 'rgb(var(--color-dark-500))' : 'rgb(var(--color-champagne-500))',
+    textFaint: isDark ? 'rgb(var(--color-dark-500))' : 'rgb(var(--color-champagne-500))',
+    textGhost: isDark ? 'rgba(var(--color-dark-50), 0.08)' : 'rgba(var(--color-champagne-950), 0.06)',
 
     // Progress bar track
     trackBg: isDark ? 'rgba(var(--color-dark-500), 0.15)' : 'rgba(var(--color-champagne-600), 0.14)',
