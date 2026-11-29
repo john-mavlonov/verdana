@@ -299,7 +299,7 @@ function TariffCard({
             isSelected ? 'border-accent-500 bg-accent-500' : 'border-dark-600',
           )}
         >
-          {isSelected && <CheckIcon className="h-3 w-3 text-white" />}
+          {isSelected && <CheckIcon className="h-3 w-3 text-on-accent" />}
         </div>
       </div>
 
@@ -399,7 +399,7 @@ function PaymentMethodCard({
             isSelected ? 'border-accent-500 bg-accent-500' : 'border-dark-600',
           )}
         >
-          {isSelected && <div className="h-2 w-2 rounded-full bg-white" />}
+          {isSelected && <div className="h-2 w-2 rounded-full bg-on-accent" />}
         </div>
       </button>
 
