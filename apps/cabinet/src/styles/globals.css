@@ -1873,3 +1873,8 @@ html[data-video-contrast="on"] .video-readable-ticket-surface .video-readable-ti
   color: var(--video-contrast-action-text) !important;
   text-decoration: underline;
 }
+
+html[data-video-contrast="on"] .video-recommended-badge {
+  background-color: var(--video-contrast-badge-bg) !important;
+  color: var(--video-contrast-badge-text) !important;
+}
