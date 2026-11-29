@@ -423,5 +423,64 @@ OPERATOR_HELP_RU.update({
 })
 
 
+def get_general_setting_explanation(key: str, display_name: str, category_name: str) -> str:
+    """Conservative fallback for undocumented parameters.
+
+    Prefer specific .env/config comments and curated operator help. These
+    summaries only describe what the key shape safely establishes; they must
+    not claim that a third-party integration works without prerequisites.
+    """
+    human_name = display_name.replace('_', ' ').strip()
+    if key.endswith('_ENABLED'):
+        feature = human_name.removesuffix(' Enabled')
+        return (
+            f'Включает или выключает опцию «{feature}». '
+            'Выключение убирает действие этой опции в тех сценариях, где она используется. '
+            'Если функция связана с внешним сервисом, проверьте его подключение отдельно.'
+        )
+    if key.endswith(('_API_KEY', '_SECRET_KEY', '_ACCESS_TOKEN', '_SECRET', '_PASSWORD')):
+        return (
+            f'Секрет для подключения «{human_name}». Введите значение, которое выдал '
+            'соответствующий сервис или которое было создано при развёртывании. '
+            'Не копируйте рабочий ключ в сообщения, логи и скриншоты.'
+        )
+    if key.endswith(('_TIMEOUT_SECONDS', '_INTERVAL_SECONDS', '_COOLDOWN_SECONDS')):
+        return (
+            f'Задаёт время для «{human_name}» в секундах. '
+            'Слишком маленькое значение может приводить к преждевременному ожиданию '
+            'или частым проверкам; увеличивайте его только при необходимости.'
+        )
+    if key.endswith(('_DAYS', '_HOURS', '_MINUTES')):
+        unit = 'днях' if key.endswith('_DAYS') else 'часах' if key.endswith('_HOURS') else 'минутах'
+        return f'Задаёт период или длительность для «{human_name}» в {unit}. Укажите целое число в допустимых пределах.'
+    if key.endswith('_KOPEKS'):
+        return f'Сумма «{human_name}» задаётся в копейках: 100 копеек = 1 рубль. Не вводите цену в рублях без пересчёта.'
+    if key.endswith(('_CHAT_ID', '_TOPIC_ID')):
+        target = 'чата' if key.endswith('_CHAT_ID') else 'темы форума'
+        return (
+            f'Числовой идентификатор Telegram-{target} для «{human_name}». '
+            'Не путайте его с @username или ссылкой на чат; у бота должны быть права для работы с указанной целью.'
+        )
+    if key.endswith(('_URL', '_WEBHOOK_URL')):
+        return (
+            f'Адрес, который используется параметром «{human_name}». '
+            'Введите полный URL с протоколом; публичность адреса зависит от назначения '
+            'интеграции. Не указывайте токены в URL, если это не предусмотрено конкретным сервисом.'
+        )
+    if key.endswith(('_TEMPLATE', '_TEXT', '_MESSAGE')):
+        return (
+            f'Текст или шаблон для «{human_name}». '
+            'Если поддерживаются переменные в фигурных скобках, используйте только '
+            'перечисленные для этого шаблона имена: неизвестные переменные могут остаться обычным текстом.'
+        )
+    if key.endswith(('_LIMIT', '_MAX', '_MAX_COUNT')):
+        return f'Ограничение для «{human_name}». Укажите подходящее число; дополнительные лимиты могут действовать в тарифах или внешних сервисах.'
+    return (
+        f'Параметр «{human_name}» в разделе «{category_name}». '
+        'Для этого редкого параметра пока нет отдельной инструкции. '
+        'Перед изменением проверьте показанный ниже формат и исходное значение.'
+    )
+
+
 def get_operator_help(key: str) -> dict[str, str]:
     return dict(OPERATOR_HELP_RU.get(key, {}))
