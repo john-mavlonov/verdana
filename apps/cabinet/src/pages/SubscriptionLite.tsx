@@ -145,7 +145,7 @@ export default function SubscriptionLite() {
     return (
       <div className="mx-auto w-full max-w-lg pt-8">
         <div role="alert">
-          <h1 className="text-[28px] font-bold leading-[1.15] tracking-tight text-dark-50">
+          <h1 className="video-readable-heading text-[28px] font-bold leading-[1.15] tracking-tight text-dark-50">
             {(error as { response?: { status?: number } })?.response?.status === 404
               ? t('subscription.notFound', 'Подписка не найдена')
               : t('lite.error.load', 'Не удалось загрузить данные')}
@@ -231,7 +231,7 @@ export default function SubscriptionLite() {
   return (
     <div className="mx-auto w-full max-w-lg">
       <section className="pb-7 pt-8">
-        <h1 className="text-[28px] font-bold leading-[1.15] tracking-tight text-dark-50">
+        <h1 className="video-readable-heading text-[28px] font-bold leading-[1.15] tracking-tight text-dark-50">
           {subscription.tariff_name || t('lite.subscription.untitled', 'Подписка')}
         </h1>
         <p className="mt-2 text-[15px] text-dark-400">
