@@ -167,6 +167,26 @@ export function MiniAppSettingsTab({ settings, isFavorite, toggleFavorite }: Min
             ? 'Здесь собраны все настройки открытия Mini App. Изменения сохраняются в PostgreSQL, а не в .env.'
             : 'All Mini App launch settings in one place. Changes are saved to PostgreSQL, not .env.'}
         </p>
+        <div className="mt-4 rounded-xl border border-accent-500/20 bg-accent-500/5 p-3 sm:p-4">
+          <h4 className="text-sm font-semibold text-dark-100">
+            {russian ? 'Как включить Mini App за 3 шага' : 'Set up Mini App in 3 steps'}
+          </h4>
+          <ol className="mt-2 space-y-2 text-sm leading-6 text-dark-300">
+            <li><strong className="text-accent-400">1.</strong> {russian
+              ? 'Укажи рабочий адрес сайта в MINIAPP_CUSTOM_URL — с https://. Сохрани значение.'
+              : 'Save your publicly reachable HTTPS website in MINIAPP_CUSTOM_URL.'}</li>
+            <li><strong className="text-accent-400">2.</strong> {russian
+              ? 'Для кабинета в главном меню выбери MAIN_MENU_MODE = cabinet. Для кнопки подключения — CONNECT_BUTTON_MODE = miniapp_custom.'
+              : 'Set MAIN_MENU_MODE to cabinet and/or CONNECT_BUTTON_MODE to miniapp_custom.'}</li>
+            <li><strong className="text-accent-400">3.</strong> {russian
+              ? 'Нажми «Проверить работоспособность», затем отправь боту /start заново. Старые сообщения не меняются сами.'
+              : 'Run the health check and send /start again; existing bot messages do not update automatically.'}</li>
+          </ol>
+          <a href="https://core.telegram.org/bots/webapps" target="_blank" rel="noopener noreferrer"
+            className="mt-3 inline-flex text-xs font-medium text-accent-400 hover:underline">
+            {russian ? 'Официальная инструкция Telegram Mini Apps ↗' : 'Official Telegram Mini Apps guide ↗'}
+          </a>
+        </div>
         <div className="mt-4 grid gap-2 sm:grid-cols-3">
           {cards.map((card) => (
             <div key={card.title} className="rounded-xl border border-dark-700/60 bg-dark-900/40 p-3">
