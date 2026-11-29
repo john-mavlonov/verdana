@@ -450,7 +450,7 @@ export default function Login() {
             )}
           </div>
           {appName && (
-            <h1 className="text-2xl font-bold text-dark-50">
+            <h1 className="video-readable-heading text-2xl font-bold text-dark-50">
               <BrandName name={appName} fontFamily={fontFamily} />
             </h1>
           )}
