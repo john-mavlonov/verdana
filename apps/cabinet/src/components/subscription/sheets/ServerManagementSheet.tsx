@@ -5,6 +5,8 @@ import { subscriptionApi } from '../../../api/subscription';
 import { getErrorMessage, getFlagEmoji } from '../../../utils/subscriptionHelpers';
 import InsufficientBalancePrompt from '../../InsufficientBalancePrompt';
 import { ChevronRightIcon } from '../../icons';
+import { PlusIcon } from '@/components/icons';
+import { actionTileClass, actionTileIconClass, actionTileTitleClass, actionTileDescriptionClass, actionTileChevronClass } from '@/components/ui/actionTileStyles';
 import type { PurchaseOptions, Subscription } from '../../../types';
 import { Skeleton, SkeletonGroup } from '../../ui/skeleton';
 
@@ -77,21 +79,13 @@ export function ServerManagementSheet({
 
   if (!open) {
     return (
-      <button
-        onClick={onOpen}
-        className={`w-full rounded-xl border p-4 text-left transition-colors ${isDark ? 'border-dark-700/50 bg-dark-800/50 hover:border-dark-600' : 'border-champagne-300/60 bg-champagne-200/40 hover:border-champagne-400'}`}
-      >
-        <div className="flex items-center justify-between">
-          <div>
-            <div className="font-medium text-dark-100">
-              {t('subscription.additionalOptions.manageServers')}
-            </div>
-            <div className="mt-1 text-sm text-dark-400">
-              {t('subscription.servers', { count: subscription.servers?.length || 0 })}
-            </div>
-          </div>
-          <ChevronRightIcon className="text-dark-400" />
-        </div>
+      <button type="button" onClick={onOpen} className={actionTileClass}>
+        <span className={actionTileIconClass}><PlusIcon className="size-5" /></span>
+        <span className="min-w-0 flex-1">
+          <span className={actionTileTitleClass}>{t('subscription.additionalOptions.manageServers')}</span>
+          <span className={actionTileDescriptionClass}>{t('subscription.servers', { count: subscription.servers?.length || 0 })}</span>
+        </span>
+        <ChevronRightIcon className={actionTileChevronClass} />
       </button>
     );
   }
