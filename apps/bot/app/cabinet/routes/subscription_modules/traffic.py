@@ -119,9 +119,13 @@ async def get_traffic_packages(
 
         packages = tariff.get_traffic_topup_packages() if hasattr(tariff, 'get_traffic_topup_packages') else {}
         result = []
+        # The catalog must not advertise packages that POST /traffic rejects
+        # because max_topup_traffic_gb would be exceeded.
+        cap = getattr(tariff, 'max_topup_traffic_gb', 0) or 0
+        current_limit = subscription.traffic_limit_gb or 0
 
         for gb, price in packages.items():
-            if price <= 0:
+            if price <= 0 or (cap > 0 and current_limit + gb > cap):
                 continue
             result.append(_package_response(gb, price, is_unlimited=False))
 
