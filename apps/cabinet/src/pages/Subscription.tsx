@@ -345,7 +345,8 @@ export default function Subscription() {
       )}
 
       {/* Purchase / Renewal CTA */}
-      <PurchaseCTAButton
+      {purchaseOptionsQuery.isSuccess && (
+        <PurchaseCTAButton
         subscription={subscription}
         isMultiTariff={isMultiTariff}
         isTariffsMode={isTariffsMode}
@@ -356,7 +357,8 @@ export default function Subscription() {
             purchaseOptions.tariffs.some((tariff) =>
               tariff.is_available && !tariff.is_purchased && tariff.id !== subscription?.tariff_id)
           : false}
-      />
+        />
+      )}
 
       {/* Delete expired subscription */}
       {isMultiTariff &&
