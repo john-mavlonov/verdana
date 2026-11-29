@@ -27,6 +27,9 @@ import { API } from '../config/constants';
 import { Skeleton, SkeletonGroup } from '@/components/ui/skeleton';
 import { safeLocal } from '../utils/safeStorage';
 import { trafficRetryCooldownTimestamp } from '../utils/trafficRefreshCooldown';
+import { usePurchasablePlans } from '@/hooks/usePurchasablePlans';
+import { actionTileClass, actionTileIconClass, actionTileTitleClass, actionTileChevronClass, compactActionTileClass } from '@/components/ui/actionTileStyles';
+import { PlusIcon, ChevronRightIcon } from '@/components/icons';
 
 export default function Dashboard() {
   const { t } = useTranslation();
@@ -38,6 +41,7 @@ export default function Dashboard() {
   const [showOnboarding, setShowOnboarding] = useState(false);
   const blockingType = useBlockingStore((state) => state.blockingType);
   const [trialError, setTrialError] = useState<string | null>(null);
+  const { canBuy: canBuyPlans } = usePurchasablePlans();
 
   // Refresh user data on mount
   useEffect(() => {
@@ -339,26 +343,22 @@ export default function Dashboard() {
           {multiSubData.subscriptions.length > 3 && (
             <Link
               to="/subscriptions"
-              className="video-readable-secondary-action flex w-full items-center justify-center rounded-2xl border border-dashed border-white/15 p-3 text-xs opacity-50 transition-opacity hover:opacity-80"
+              className={compactActionTileClass}
             >
               {t('dashboard.showAll', 'Показать все')} ({multiSubData.subscriptions.length})
             </Link>
           )}
-          {hasActivePaid ? (
-            <Link
-              to="/subscription/purchase"
-              className="video-readable-secondary-action flex w-full items-center justify-center gap-2 rounded-2xl bg-accent-500/15 p-3.5 text-sm font-medium text-accent-400 transition-all hover:bg-accent-500/25"
-            >
-              <span className="text-base">+</span>{' '}
-              {t('subscriptions.buyAnother', 'Купить ещё тариф')}
-            </Link>
-          ) : (
-            <Link
-              to="/subscription/purchase"
-              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-accent-500 p-3.5 text-sm font-semibold text-on-accent transition-colors hover:bg-accent-600"
-            >
-              <span className="text-base">+</span>{' '}
-              {t('subscriptions.browsePlans', 'Посмотреть тарифы и купить подписку')}
+          {canBuyPlans && (
+            <Link to="/subscription/purchase" className={actionTileClass}>
+              <span className={actionTileIconClass}><PlusIcon className="size-5" /></span>
+              <span className="min-w-0 flex-1">
+                <span className={actionTileTitleClass}>
+                  {hasActivePaid
+                    ? t('subscriptions.buyAnother', 'Купить ещё тариф')
+                    : t('subscriptions.browsePlans', 'Посмотреть тарифы и купить подписку')}
+                </span>
+              </span>
+              <ChevronRightIcon className={actionTileChevronClass} />
             </Link>
           )}
         </div>
@@ -411,13 +411,17 @@ export default function Dashboard() {
               trialError={trialError}
             />
           )}
-          <Link
-            to="/subscription/purchase"
-            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-accent-500 p-3.5 text-sm font-semibold text-on-accent transition-colors hover:bg-accent-600"
-          >
-            <span className="text-base">+</span>{' '}
-            {t('subscriptions.browsePlans', 'Посмотреть тарифы и купить подписку')}
-          </Link>
+          {canBuyPlans && (
+            <Link to="/subscription/purchase" className={actionTileClass}>
+              <span className={actionTileIconClass}><PlusIcon className="size-5" /></span>
+              <span className="min-w-0 flex-1">
+                <span className={actionTileTitleClass}>
+                  {t('subscriptions.browsePlans', 'Посмотреть тарифы и купить подписку')}
+                </span>
+              </span>
+              <ChevronRightIcon className={actionTileChevronClass} />
+            </Link>
+          )}
         </div>
       )}
 
