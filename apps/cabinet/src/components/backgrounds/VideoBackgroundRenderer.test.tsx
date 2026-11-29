@@ -71,7 +71,8 @@ describe('VideoBackgroundRenderer', () => {
     await waitFor(() => {
       expect(document.documentElement.getAttribute('data-video-contrast')).toBe('on');
     });
-    expect(document.documentElement.style.getPropertyValue('--video-contrast-text')).toBe('#FFF4F6');
+    // Enhanced visibility never writes independent colors to the document.
+    expect(document.documentElement.style.getPropertyValue('--video-contrast-text')).toBe('');
     mounted.unmount();
     expect(document.documentElement.hasAttribute('data-video-contrast')).toBe(false);
     expect(document.documentElement.style.getPropertyValue('--video-contrast-text')).toBe('');
