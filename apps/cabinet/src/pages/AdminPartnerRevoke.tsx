@@ -45,7 +45,7 @@ export default function AdminPartnerRevoke() {
           <button
             onClick={() => revokeMutation.mutate()}
             disabled={revokeMutation.isPending}
-            className="flex-1 rounded-lg bg-error-500 px-4 py-3 font-medium text-white transition-colors hover:bg-error-600 disabled:opacity-50"
+            className="flex-1 rounded-lg bg-error-500 px-4 py-3 font-medium text-on-error transition-colors hover:bg-error-600 disabled:opacity-50"
           >
             {revokeMutation.isPending
               ? t('common.saving')
