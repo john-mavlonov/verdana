@@ -30,6 +30,7 @@ const calls = {
   renew: [] as unknown[][],
   purchaseTariff: [] as unknown[][],
   togglePause: [] as unknown[][],
+  getTrafficPackages: vi.fn(),
 };
 
 vi.mock('@/api/subscription', () => ({
@@ -46,6 +47,7 @@ vi.mock('@/api/subscription', () => ({
       calls.togglePause.push(args);
       return Promise.resolve({});
     },
+    getTrafficPackages: (...args: unknown[]) => calls.getTrafficPackages(...args),
   },
 }));
 
@@ -98,6 +100,8 @@ afterEach(() => {
   calls.renew = [];
   calls.purchaseTariff = [];
   calls.togglePause = [];
+  calls.getTrafficPackages.mockReset();
+  calls.getTrafficPackages.mockResolvedValue([]);
 });
 
 async function renderCard(sub: Subscription, balanceKopeks: number) {
@@ -110,6 +114,7 @@ async function renderCard(sub: Subscription, balanceKopeks: number) {
           <Routes>
             <Route path="/" element={<Card subscription={sub} balanceKopeks={balanceKopeks} />} />
             <Route path="/subscriptions/:id/renew" element={<div>экран выбора периода</div>} />
+            <Route path="/subscriptions/:id" element={<div>детали выбранной подписки</div>} />
           </Routes>
         </MemoryRouter>
       </PlatformProvider>
@@ -136,6 +141,33 @@ describe('обычная истёкшая подписка', () => {
     fireEvent.click(renew);
 
     expect(await screen.findByText('экран выбора периода')).toBeTruthy();
+  });
+});
+
+describe('подписка с исчерпанным трафиком', () => {
+  it('открывает докупку именно этой подписки только при доступных пакетах', async () => {
+    calls.getTrafficPackages.mockResolvedValue([{ gb: 50 }]);
+    await renderCard(
+      subscription({ status: 'limited', is_expired: false, is_active: false, is_limited: true }),
+      500000,
+    );
+
+    const buyTraffic = await screen.findByText('subscription.buyTraffic');
+    expect(buyTraffic.closest('a')?.getAttribute('href')).toBe('/subscriptions/42?action=traffic');
+    fireEvent.click(buyTraffic);
+    expect(await screen.findByText('детали выбранной подписки')).toBeTruthy();
+    expect(calls.getTrafficPackages).toHaveBeenCalledWith(42);
+  });
+
+  it('не обещает докупку при пустом списке пакетов и предлагает продление', async () => {
+    await renderCard(
+      subscription({ status: 'limited', is_expired: false, is_active: false, is_limited: true }),
+      500000,
+    );
+
+    const renew = await screen.findByText('subscription.extend');
+    expect(renew.closest('a')?.getAttribute('href')).toBe('/subscriptions/42/renew');
+    expect(screen.queryByText('subscription.buyTraffic')).toBeNull();
   });
 });
 

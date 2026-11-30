@@ -20,6 +20,7 @@ from app.external.remnawave_api import (
     INTERNAL_SQUAD_NAME_MAX_LENGTH,
     INTERNAL_SQUAD_NAME_MIN_LENGTH,
     is_valid_internal_squad_name,
+    safe_remnawave_api_origin,
 )
 from app.keyboards.admin import (
     get_admin_remnawave_keyboard,
@@ -1031,7 +1032,7 @@ async def show_remnawave_menu(callback: types.CallbackQuery, db_user: User, db: 
     else:
         status_emoji = '❌'
 
-    api_url_display = settings.REMNAWAVE_API_URL or '—'
+    api_url_display = safe_remnawave_api_origin(settings.REMNAWAVE_API_URL) or '—'
 
     text = texts.t(
         'ADMIN_REMNAWAVE_UI_SHOW_REMNAWAVE_MENU_025',

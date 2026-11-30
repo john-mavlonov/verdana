@@ -103,7 +103,7 @@ def test_persistence_wrapped_in_refund_guard() -> None:
     self-refunding 409 branch is not compensated twice.
     """
     tree = ast.parse(PURCHASE_PATH.read_text(encoding='utf-8'))
-    func = _find_async_function(tree, 'purchase_tariff')
+    func = _find_async_function(tree, '_process_tariff_purchase')
     guard = _find_refund_guard(func)
 
     body_calls = _call_names(ast.Module(body=guard.body, type_ignores=[]))
@@ -148,7 +148,7 @@ def test_refund_helper_uses_fresh_user_and_refund_transaction() -> None:
     transaction so the compensation is visible in the transaction history.
     """
     tree = ast.parse(PURCHASE_PATH.read_text(encoding='utf-8'))
-    func = _find_async_function(tree, 'purchase_tariff')
+    func = _find_async_function(tree, '_process_tariff_purchase')
     helper = _find_async_function(func, '_refund_charge')
 
     helper_calls = _call_names(helper)
@@ -182,7 +182,7 @@ def test_refund_helper_records_failed_refund_when_credit_fails() -> None:
     failed refund is lost silently, re-introducing the #3031 payment loss.
     """
     tree = ast.parse(PURCHASE_PATH.read_text(encoding='utf-8'))
-    func = _find_async_function(tree, 'purchase_tariff')
+    func = _find_async_function(tree, '_process_tariff_purchase')
     helper = _find_async_function(func, '_refund_charge')
 
     # The add_user_balance result must be captured (not discarded), so its False
@@ -252,7 +252,7 @@ def test_charge_precedes_guard_and_delivery_steps_stay_outside() -> None:
     rollback/retry behavior is verified with actual PostgreSQL transactions.
     """
     tree = ast.parse(PURCHASE_PATH.read_text(encoding='utf-8'))
-    func = _find_async_function(tree, 'purchase_tariff')
+    func = _find_async_function(tree, '_process_tariff_purchase')
     guard = _find_refund_guard(func)
 
     charge_calls = [
@@ -288,7 +288,7 @@ def test_trial_conversion_stays_enabled_in_extend_branch() -> None:
     user flagged as trial (#3031's report scenario).
     """
     tree = ast.parse(PURCHASE_PATH.read_text(encoding='utf-8'))
-    func = _find_async_function(tree, 'purchase_tariff')
+    func = _find_async_function(tree, '_process_tariff_purchase')
 
     extend_calls = [
         n

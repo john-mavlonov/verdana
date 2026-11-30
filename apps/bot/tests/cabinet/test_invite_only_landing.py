@@ -167,6 +167,7 @@ async def test_paid_fulfillment_rechecks_access_before_find_or_create() -> None:
         token='P' * 64,
         status=GuestPurchaseStatus.PAID.value,
         is_gift=False,
+        source='landing',
         contact_type='email',
         contact_value='new@example.com',
         gift_recipient_type=None,
@@ -197,6 +198,7 @@ async def test_paid_gift_fulfillment_never_creates_recipient_user() -> None:
         token='G' * 64,
         status=GuestPurchaseStatus.PAID.value,
         is_gift=True,
+        source='landing',
         user_id=None,
     )
     db = AsyncMock()

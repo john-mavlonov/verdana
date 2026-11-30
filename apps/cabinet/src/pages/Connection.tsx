@@ -2,6 +2,7 @@ import { useSubscriptionMirror } from '@/hooks/useSubscriptionMirror';
 import { MirrorSelector } from '@/components/connection/MirrorSelector';
 import { mirrorAppConfig } from '@/utils/subscriptionMirrors';
 import { useEffect, useCallback, useMemo, useRef } from 'react';
+import { copyToClipboard } from '@/utils/clipboard';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
@@ -35,12 +36,19 @@ export default function Connection() {
   const {
     data: canonicalAppConfig,
     isLoading,
-    error,
+    isError: appConfigError,
+    refetch: refetchAppConfig,
   } = useQuery<AppConfig>({
     queryKey: ['appConfig', subId, user?.id],
     queryFn: () => subscriptionApi.getAppConfig(subId),
+    retry: false,
   });
-  const { data: connectionLink, isLoading: isConnectionLinkLoading } = useQuery({
+  const {
+    data: connectionLink,
+    isLoading: isConnectionLinkLoading,
+    isError: connectionLinkError,
+    refetch: refetchConnectionLink,
+  } = useQuery({
     queryKey: ['connectionLink', subId, user?.id],
     queryFn: () => subscriptionApi.getConnectionLink(subId),
     retry: false,
@@ -51,6 +59,13 @@ export default function Connection() {
     connectionLink,
     canonicalAppConfig?.subscriptionUrl ?? null,
     canonicalAppConfig?.hideLink,
+  );
+  const hidesConnectionLink = Boolean(connectionLink?.hide_link || canonicalAppConfig?.hideLink);
+  const fallbackAllowedLink = Boolean(!hidesConnectionLink && connectionLink?.display_link);
+  const hiddenLinkAlternative = Boolean(
+    connectionLink?.happ_scheme_link ||
+      connectionLink?.happ_crypto_link ||
+      connectionLink?.happ_cryptolink,
   );
   const appConfig = useMemo(() => {
     if (!canonicalAppConfig || !mirrorSelection.selectedId) return canonicalAppConfig;
@@ -88,6 +103,9 @@ export default function Connection() {
   const qrConnectionUrl = mirrorSelection.selectedId
     ? mirrorSelection.url
     : canonicalQrConnectionUrl;
+  const fallbackQrAllowed = Boolean(
+    qrConnectionUrl && (!hidesConnectionLink || hiddenLinkAlternative),
+  );
 
   const handleGoBack = useCallback(() => {
     navigate(-1);
@@ -205,26 +223,91 @@ export default function Connection() {
     );
   }
 
-  if (error || !appConfig || !hasApps) {
+  if ((!appConfig || !hasApps) && (fallbackAllowedLink || fallbackQrAllowed)) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
+      <div className="flex flex-1 flex-col items-center justify-center gap-4 p-8 text-center">
+        <div className="mb-1 flex size-16 items-center justify-center rounded-2xl bg-dark-800">
+          <PhoneIcon className="size-8 text-dark-400" />
+        </div>
+        <h3 className="text-xl font-bold text-dark-100">
+          {t('subscription.connection.fallbackTitle', 'Инструкции приложений недоступны')}
+        </h3>
+        <p className="max-w-sm text-dark-400">
+          {t(
+            'subscription.connection.fallbackHint',
+            'Используйте ссылку или QR-код для подключения выбранной подписки.',
+          )}
+        </p>
+        {fallbackAllowedLink && connectionLink?.display_link && (
+          <button
+            type="button"
+            onClick={() => {
+              const displayLink = connectionLink?.display_link;
+              if (displayLink) void copyToClipboard(displayLink);
+            }}
+            className="max-w-full break-all rounded-xl border border-dark-700 px-4 py-3 text-sm text-dark-100"
+          >
+            {t('subscription.connection.copyLink', 'Скопировать ссылку')}
+          </button>
+        )}
+        {fallbackQrAllowed && (
+          <button type="button" onClick={handleOpenQR} className="btn-primary px-6 py-2.5">
+            {t('subscription.connection.showQr', 'Показать QR-код')}
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => {
+            if (appConfigError) void refetchAppConfig();
+            if (connectionLinkError) void refetchConnectionLink();
+          }}
+          className="text-sm text-dark-400 underline"
+        >
+          {t('common.retry', 'Повторить')}
+        </button>
+      </div>
+    );
+  }
+
+  if (appConfigError || connectionLinkError || !appConfig || !hasApps) {
+    return (
+      <div
+        className="flex flex-1 flex-col items-center justify-center p-8 text-center"
+        role="alert"
+      >
         <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-dark-800">
           <PhoneIcon className="h-8 w-8 text-dark-400" />
         </div>
         <h3 className="mb-2 text-xl font-bold text-dark-100">
-          {t('subscription.connection.notConfigured')}
+          {t('subscription.connection.unavailable', 'Не удалось получить данные подключения')}
         </h3>
         <p className="mb-6 max-w-sm text-dark-400">
-          {isAdmin
-            ? t('subscription.connection.notConfiguredAdmin')
-            : t('subscription.connection.notConfiguredUser')}
+          {t(
+            'subscription.connection.unavailableHint',
+            'Повторите запрос или вернитесь к списку подписок.',
+          )}
         </p>
-        {isAdmin && (
-          <Link to="/admin/apps" className="btn-primary inline-flex items-center gap-2 px-6 py-2.5">
-            <SettingsIcon className="h-4 w-4" />
-            {t('subscription.connection.goToApps')}
-          </Link>
-        )}
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              if (appConfigError) void refetchAppConfig();
+              if (connectionLinkError) void refetchConnectionLink();
+            }}
+            className="btn-primary px-6 py-2.5"
+          >
+            {t('common.retry', 'Повторить')}
+          </button>
+          {isAdmin && (
+            <Link
+              to="/admin/apps"
+              className="btn-secondary inline-flex items-center gap-2 px-4 py-2.5"
+            >
+              <SettingsIcon className="h-4 w-4" />
+              {t('subscription.connection.goToApps')}
+            </Link>
+          )}
+        </div>
       </div>
     );
   }

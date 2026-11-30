@@ -88,13 +88,11 @@ export default function PurchaseCTAButton({
   // Multi-tariff active → per-subscription renew page
   // Otherwise → purchase page
   const linkTo =
-    requiresTariff && subscription?.id
+    (requiresTariff || isTrial) && subscription?.id
       ? tariffSelectionPath(subscription.id)
-      : isTrial
-        ? '/subscription/purchase'
-        : isMultiTariff && subscription?.id
-          ? `/subscriptions/${subscription.id}/renew`
-          : '/subscription/purchase';
+      : isMultiTariff && subscription?.id && !isTrial
+        ? `/subscriptions/${subscription.id}/renew`
+        : '/subscription/purchase';
 
   return (
     <Link to={linkTo} className="block">

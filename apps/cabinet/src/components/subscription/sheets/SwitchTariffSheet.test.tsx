@@ -5,6 +5,8 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, expect, it, vi } from 'vitest';
 import { SwitchTariffSheet } from './SwitchTariffSheet';
 
+const mocks = vi.hoisted(() => ({ switchTariff: vi.fn() }));
+
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
   initReactI18next: { type: '3rdParty', init: () => {} },
@@ -18,27 +20,57 @@ vi.mock('../../../hooks/usePromoDiscount', () => ({
 vi.mock('../../../api/subscription', () => ({
   subscriptionApi: {
     previewTariffSwitch: (_tariff: number, subscription: number) =>
-      Promise.resolve({
-        can_switch: true,
-        current_tariff_id: subscription,
-        current_tariff_name: `Source ${subscription}`,
-        new_tariff_id: 9,
-        new_tariff_name: 'Target',
-        remaining_days: subscription,
-        upgrade_cost_kopeks: subscription * 100,
-        upgrade_cost_label: '',
-        balance_kopeks: 100000,
-        balance_label: '',
-        has_enough_balance: true,
-        missing_amount_kopeks: 0,
-        missing_amount_label: '',
-        is_upgrade: true,
-      }),
+      subscription === 403
+        ? Promise.reject(
+            Object.assign(new Error('Повышение тарифа недоступно'), {
+              response: { status: 403, data: { detail: 'Повышение тарифа недоступно' } },
+            }),
+          )
+        : Promise.resolve({
+            can_switch: true,
+            current_tariff_id: subscription,
+            current_tariff_name: `Source ${subscription}`,
+            new_tariff_id: 9,
+            new_tariff_name: 'Target',
+            remaining_days: subscription,
+            upgrade_cost_kopeks: subscription * 100,
+            upgrade_cost_label: '',
+            balance_kopeks: 100000,
+            balance_label: '',
+            has_enough_balance: true,
+            missing_amount_kopeks: 0,
+            missing_amount_label: '',
+            is_upgrade: true,
+          }),
+    switchTariff: mocks.switchTariff,
   },
 }));
 
 HTMLElement.prototype.scrollIntoView = () => {};
 afterEach(cleanup);
+
+it('does not offer a switch confirmation when the server denies the direction preview', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <SwitchTariffSheet
+          open
+          tariffId={9}
+          subscriptionId={403}
+          tariffs={[]}
+          onClose={() => {}}
+          onExpiredFallback={() => {}}
+        />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByText('Повышение тарифа недоступно')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'subscription.switchTariff.confirm' })).toBeNull();
+  expect(mocks.switchTariff).not.toHaveBeenCalled();
+  client.clear();
+});
 
 it('recalculates the same target tariff when the selected source subscription changes', async () => {
   const client = new QueryClient({

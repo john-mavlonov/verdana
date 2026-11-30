@@ -14,7 +14,7 @@ import PromoOffersSection from '../components/PromoOffersSection';
 import NewsSection from '../components/news/NewsSection';
 import SubscriptionCardActive from '../components/dashboard/SubscriptionCardActive';
 import SubscriptionCardExpired from '../components/dashboard/SubscriptionCardExpired';
-import { hasLegacySubscription, tariffSelectionPath } from '../utils/legacySubscription';
+import { subscriptionDetailsPath } from '../utils/legacySubscription';
 import TrialOfferCard from '../components/dashboard/TrialOfferCard';
 import ReminderCards from '../components/dashboard/ReminderCards';
 import StatsGrid from '../components/dashboard/StatsGrid';
@@ -26,6 +26,7 @@ import { DeviceLimitSheet } from '../components/subscription/DeviceLimitSheet';
 import { API } from '../config/constants';
 import { Skeleton, SkeletonGroup } from '@/components/ui/skeleton';
 import { safeLocal } from '../utils/safeStorage';
+import { trafficRetryCooldownTimestamp } from '../utils/trafficRefreshCooldown';
 
 export default function Dashboard() {
   const { t } = useTranslation();
@@ -52,14 +53,25 @@ export default function Dashboard() {
   });
 
   // Multi-tariff: check if user has multiple subscriptions
-  const { data: multiSubData, isLoading: multiSubLoading } = useQuery({
+  const {
+    data: multiSubData,
+    isLoading: multiSubLoading,
+    isError: multiSubError,
+    refetch: refetchMultiSub,
+  } = useQuery({
     queryKey: ['subscriptions-list'],
     queryFn: () => subscriptionApi.getSubscriptions(),
     staleTime: 60_000,
+    retry: false,
   });
   const isMultiTariff = multiSubData?.multi_tariff_enabled ?? false;
 
-  const { data: subscriptionResponse, isLoading: subLoading } = useQuery({
+  const {
+    data: subscriptionResponse,
+    isLoading: subLoading,
+    isError: subError,
+    refetch: refetchSubscription,
+  } = useQuery({
     queryKey: ['subscription'],
     queryFn: () => subscriptionApi.getSubscription(),
     retry: false,
@@ -170,6 +182,16 @@ export default function Dashboard() {
       safeLocal.setItem(`traffic_refresh_ts_${subscriptionId}`, Date.now().toString());
       queryClient.invalidateQueries({ queryKey: ['subscription'] });
     },
+    onError: (error, subscriptionId) => {
+      const cooldownTimestamp = trafficRetryCooldownTimestamp(
+        error,
+        Date.now(),
+        API.TRAFFIC_CACHE_MS,
+      );
+      if (cooldownTimestamp !== null) {
+        safeLocal.setItem(`traffic_refresh_ts_${subscriptionId}`, String(cooldownTimestamp));
+      }
+    },
   });
 
   // Auto-refresh each subscription once per mount, while keeping the existing
@@ -201,9 +223,6 @@ export default function Dashboard() {
   const hasActivePaid = (multiSubData?.subscriptions ?? []).some(
     (s) => !s.is_trial && (s.status === 'active' || s.status === 'limited'),
   );
-  // Старая подписка (без тарифа при включённых тарифах) в списке: «купить ещё»
-  // не предлагаем, её карточка ведёт на переход на тариф.
-  const hasLegacy = hasLegacySubscription(multiSubData?.subscriptions);
 
   // Show onboarding for new users after data loads
   useEffect(() => {
@@ -254,6 +273,29 @@ export default function Dashboard() {
 
   const userName = displayName(user);
 
+  if (multiSubError || (!isMultiTariff && subError)) {
+    return (
+      <div className="mx-auto max-w-lg rounded-2xl border p-8 text-center" role="alert">
+        <h1 className="mb-2 text-xl font-semibold text-dark-50">
+          {t('dashboard.loadError', 'Не удалось загрузить данные подписки')}
+        </h1>
+        <p className="mb-5 text-sm text-dark-400">
+          {t('lite.error.hint', 'Проверьте связь и повторите')}
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            if (multiSubError) void refetchMultiSub();
+            if (!isMultiTariff && subError) void refetchSubscription();
+          }}
+          className="rounded-xl bg-accent-500 px-6 py-2.5 text-sm font-medium text-on-accent"
+        >
+          {t('common.retry', 'Повторить')}
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-5">
       {/* Header */}
@@ -286,7 +328,7 @@ export default function Dashboard() {
             <SubscriptionListCard
               key={sub.id}
               subscription={sub}
-              onClick={() => navigate(tariffSelectionPath(sub.id))}
+              onClick={() => navigate(subscriptionDetailsPath(sub.id))}
               connect={{
                 connectedDevices: deviceQueries[index]?.data?.total,
                 onConnect: () => navigate(`/connection?sub=${sub.id}`),
@@ -302,7 +344,7 @@ export default function Dashboard() {
               {t('dashboard.showAll', 'Показать все')} ({multiSubData.subscriptions.length})
             </Link>
           )}
-          {hasLegacy ? null : hasActivePaid ? (
+          {hasActivePaid ? (
             <Link
               to="/subscription/purchase"
               className="flex w-full items-center justify-center gap-2 rounded-2xl bg-accent-500/15 p-3.5 text-sm font-medium text-accent-400 transition-all hover:bg-accent-500/25"
@@ -417,7 +459,7 @@ export default function Dashboard() {
           devices={deviceLimitDevices?.devices ?? []}
           onOpenSubscription={() => {
             setDeviceLimitSubId(null);
-            navigate(tariffSelectionPath(deviceLimitSub.id));
+            navigate(subscriptionDetailsPath(deviceLimitSub.id));
           }}
         />
       )}

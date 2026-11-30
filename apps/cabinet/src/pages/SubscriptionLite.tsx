@@ -6,7 +6,7 @@ import ManagedTrafficSummary from '@/components/subscription/ManagedTrafficSumma
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 
 import { subscriptionApi } from '@/api/subscription';
 import { LiteMeter } from '@/components/lite/LiteMeter';
@@ -31,6 +31,7 @@ import { getGlassColors } from '@/utils/glassTheme';
 import {
   canOpenTariffSwitch,
   showsAddonOptions,
+  subscriptionDetailsPath,
   tariffSelectionPath,
 } from '@/utils/legacySubscription';
 import { formatLiteDate } from '@/utils/liteDate';
@@ -52,11 +53,14 @@ export default function SubscriptionLite() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { subscriptionId: rawId } = useParams();
-  const subscriptionId = rawId ? Number.parseInt(rawId, 10) : undefined;
+  const parsedId = rawId && /^\d+$/.test(rawId) ? Number(rawId) : undefined;
+  const subscriptionId = parsedId && parsedId > 0 ? parsedId : undefined;
+  const [searchParams, setSearchParams] = useSearchParams();
   const { isDark } = useTheme();
   const glass = getGlassColors(isDark);
 
   const [panel, setPanel] = useState<OpenPanel>(null);
+
   const [devicesToAdd, setDevicesToAdd] = useState(1);
   const [targetDeviceLimit, setTargetDeviceLimit] = useState(1);
   const [trafficPackage, setTrafficPackage] = useState<number | null>(null);
@@ -66,15 +70,28 @@ export default function SubscriptionLite() {
     data: response,
     isLoading,
     isError,
+    error,
     refetch,
   } = useQuery({
     queryKey: ['subscription', subscriptionId, userId],
     queryFn: () => subscriptionApi.getSubscription(subscriptionId),
+    enabled: Boolean(subscriptionId),
     retry: false,
     staleTime: 0,
     refetchOnMount: 'always',
   });
   const subscription = response?.subscription ?? null;
+
+  useEffect(() => {
+    if (
+      searchParams.get('action') === 'traffic' &&
+      subscription &&
+      showsAddonOptions(subscription) &&
+      subscription.traffic_limit_gb > 0
+    ) {
+      setPanel('traffic');
+    }
+  }, [searchParams, subscription]);
 
   const { data: devices } = useQuery({
     queryKey: ['devices', subscriptionId],
@@ -129,10 +146,14 @@ export default function SubscriptionLite() {
       <div className="mx-auto w-full max-w-lg pt-8">
         <div role="alert">
           <h1 className="text-[28px] font-bold leading-[1.15] tracking-tight text-dark-50">
-            {t('lite.error.load', 'Не удалось загрузить данные')}
+            {(error as { response?: { status?: number } })?.response?.status === 404
+              ? t('subscription.notFound', 'Подписка не найдена')
+              : t('lite.error.load', 'Не удалось загрузить данные')}
           </h1>
           <p className="mt-3 text-[15px] text-dark-400">
-            {t('lite.error.hint', 'Проверьте связь и повторите')}
+            {(error as { response?: { status?: number } })?.response?.status === 404
+              ? t('subscription.notFoundDesc', 'Подписка удалена или недоступна')
+              : t('lite.error.hint', 'Проверьте связь и повторите')}
           </p>
         </div>
         <button
@@ -146,7 +167,7 @@ export default function SubscriptionLite() {
     );
   }
 
-  if (isLoading || !subscription) {
+  if (isLoading) {
     return (
       <div className="mx-auto w-full max-w-lg">
         <SkeletonGroup className="pb-7 pt-8">
@@ -159,6 +180,33 @@ export default function SubscriptionLite() {
     );
   }
 
+  if (!subscription) {
+    return (
+      <div className="mx-auto w-full max-w-lg pt-8 text-center" role="status">
+        <h1 className="text-[28px] font-bold leading-tight tracking-tight text-dark-50">
+          {t('subscription.notFound', 'Подписка не найдена')}
+        </h1>
+        <p className="mt-3 text-[15px] text-dark-400">
+          {t('subscription.notFoundDesc', 'Возможно, подписка была удалена или не существует')}
+        </p>
+        <button
+          type="button"
+          onClick={() => navigate('/subscriptions')}
+          className="mt-6 w-full rounded-2xl bg-accent-500 px-5 py-4 text-[15px] font-semibold text-on-accent"
+        >
+          {t('subscription.backToList', 'Мои подписки')}
+        </button>
+        <button
+          type="button"
+          onClick={() => void refetch()}
+          className="mt-3 text-sm text-dark-400 underline"
+        >
+          {t('common.retry', 'Повторить')}
+        </button>
+      </div>
+    );
+  }
+
   const showsAddons = showsAddonOptions(subscription);
   // Пока режим продаж неизвестен, строку «Серверы» не рисуем вовсе: иначе она
   // успевает появиться и тут же исчезнуть, когда приходит ответ о тарифах.
@@ -166,7 +214,14 @@ export default function SubscriptionLite() {
   const sheetProps = {
     open: true,
     onOpen: () => {},
-    onClose: () => setPanel(null),
+    onClose: () => {
+      setPanel(null);
+      if (searchParams.get('action') === 'traffic') {
+        const nextParams = new URLSearchParams(searchParams);
+        nextParams.delete('action');
+        setSearchParams(nextParams, { replace: true });
+      }
+    },
     subscription,
     subscriptionId,
     purchaseOptions,
@@ -257,52 +312,50 @@ export default function SubscriptionLite() {
             )
           )}
 
-          {panel === 'devices' ? (
-            <div className="py-4">
-              <DeviceTopupSheet
-                {...sheetProps}
-                devicesToAdd={devicesToAdd}
-                onDevicesToAddChange={setDevicesToAdd}
-              />
-            </div>
-          ) : (
-            showsAddons && (
-              <LiteRow
-                label={t('lite.rows.buyDevices', 'Докупить устройства')}
-                value={
-                  subscription.device_limit > 0
-                    ? t('lite.rows.devicesValue', '{{used}} из {{total}}', {
-                        used: devices?.total ?? 0,
-                        total: subscription.device_limit,
-                      })
-                    : undefined
-                }
-                onClick={() => setPanel('devices')}
-              />
-            )
-          )}
+          {subscription.device_limit !== 0 &&
+            (panel === 'devices' ? (
+              <div className="py-4">
+                <DeviceTopupSheet
+                  {...sheetProps}
+                  devicesToAdd={devicesToAdd}
+                  onDevicesToAddChange={setDevicesToAdd}
+                />
+              </div>
+            ) : (
+              showsAddons && (
+                <LiteRow
+                  label={t('lite.rows.buyDevices', 'Докупить устройства')}
+                  value={t('lite.rows.devicesValue', '{{used}} из {{total}}', {
+                    used: devices?.total ?? 0,
+                    total: subscription.device_limit,
+                  })}
+                  onClick={() => setPanel('devices')}
+                />
+              )
+            ))}
 
-          {panel === 'reduce' ? (
-            <div className="py-4">
-              <DeviceReductionSheet
-                open
-                onOpen={() => {}}
-                onClose={() => setPanel(null)}
-                subscriptionPresent={Boolean(subscription)}
-                subscriptionId={subscriptionId}
-                targetDeviceLimit={targetDeviceLimit}
-                onTargetDeviceLimitChange={setTargetDeviceLimit}
-                isDark={isDark}
-              />
-            </div>
-          ) : (
-            showsAddons && (
-              <LiteRow
-                label={t('lite.rows.reduceDevices', 'Уменьшить число устройств')}
-                onClick={() => setPanel('reduce')}
-              />
-            )
-          )}
+          {subscription.device_limit !== 0 &&
+            (panel === 'reduce' ? (
+              <div className="py-4">
+                <DeviceReductionSheet
+                  open
+                  onOpen={() => {}}
+                  onClose={() => setPanel(null)}
+                  subscriptionPresent={Boolean(subscription)}
+                  subscriptionId={subscriptionId}
+                  targetDeviceLimit={targetDeviceLimit}
+                  onTargetDeviceLimitChange={setTargetDeviceLimit}
+                  isDark={isDark}
+                />
+              </div>
+            ) : (
+              showsAddons && (
+                <LiteRow
+                  label={t('lite.rows.reduceDevices', 'Уменьшить число устройств')}
+                  onClick={() => setPanel('reduce')}
+                />
+              )
+            ))}
 
           {panel === 'servers' ? (
             <div className="py-4">
@@ -344,7 +397,7 @@ export default function SubscriptionLite() {
           <DailyPausePanel subscription={subscription} subscriptionId={subscriptionId} />
 
           <LiteRow
-            to={tariffSelectionPath(subscription.id)}
+            to={subscriptionDetailsPath(subscription.id)}
             label={t('lite.rows.allSettings', 'Все настройки подписки')}
           />
         </LiteRowGroup>

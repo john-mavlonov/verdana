@@ -15,8 +15,14 @@ import InsufficientBalancePrompt from '../components/InsufficientBalancePrompt';
 import { WebBackButton } from '../components/WebBackButton';
 import { BEST_VALUE_BORDER, BestValueBadge } from '../components/subscription/BestValueBadge';
 import { PageSkeleton, Skeleton } from '../components/ui/skeleton';
+import { useSuccessNotification } from '../store/successNotification';
 import { DailyPausePanel } from '../components/subscription/manage/DailyPausePanel';
-import { canOpenTariffSwitch, needsTariff, tariffSelectionPath } from '../utils/legacySubscription';
+import {
+  canOpenTariffSwitch,
+  needsTariff,
+  subscriptionDetailsPath,
+  tariffSelectionPath,
+} from '../utils/legacySubscription';
 
 export default function RenewSubscription() {
   const { subscriptionId } = useParams<{ subscriptionId: string }>();
@@ -34,19 +40,32 @@ export default function RenewSubscription() {
   const [error, setError] = useState<string | null>(null);
 
   // Load subscription detail for tariff name
-  const { data: subscriptionResponse, isLoading: isSubscriptionLoading } = useQuery({
+  const {
+    data: subscriptionResponse,
+    isLoading: isSubscriptionLoading,
+    isError: subscriptionError,
+    error: subscriptionFailure,
+    refetch: refetchSubscription,
+  } = useQuery({
     queryKey: ['subscription', subId],
     queryFn: () => subscriptionApi.getSubscription(subId),
     enabled: !!subId,
+    retry: false,
     staleTime: 30_000,
   });
   const subscription = subscriptionResponse?.subscription ?? null;
 
   // Load renewal options
-  const { data: options, isLoading } = useQuery({
+  const {
+    data: options,
+    isLoading,
+    isError: optionsError,
+    refetch: refetchOptions,
+  } = useQuery({
     queryKey: ['renewal-options', subId],
     queryFn: () => subscriptionApi.getRenewalOptions(subId),
     enabled: !!subId && !!subscription && !(subscription.is_daily && !subscription.is_trial),
+    retry: false,
     staleTime: 0,
     refetchOnMount: 'always',
   });
@@ -66,17 +85,25 @@ export default function RenewSubscription() {
     staleTime: 0,
   });
   const balanceKopeks = purchaseOptions?.balance_kopeks ?? 0;
+  const showSuccess = useSuccessNotification((state) => state.show);
 
   const renewMutation = useMutation({
     retry: false,
     mutationFn: (periodDays: number) =>
       subscriptionApi.renewSubscription(periodDays, subId, subscription?.end_date),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['subscription', subId] });
-      queryClient.invalidateQueries({ queryKey: ['subscriptions-list'] });
-      queryClient.invalidateQueries({ queryKey: ['renewal-options', subId] });
-      queryClient.invalidateQueries({ queryKey: ['balance'] });
-      navigate(`/subscription/purchase?subscriptionId=${subId}`, { replace: true });
+    onSuccess: (result) => {
+      void queryClient.invalidateQueries({ queryKey: ['subscription', subId] });
+      void queryClient.invalidateQueries({ queryKey: ['subscriptions-list'] });
+      void queryClient.invalidateQueries({ queryKey: ['renewal-options', subId] });
+      void queryClient.invalidateQueries({ queryKey: ['purchase-options', subId] });
+      void queryClient.invalidateQueries({ queryKey: ['balance'] });
+      showSuccess({
+        type: 'subscription_renewed',
+        amountKopeks: result.amount_paid_kopeks,
+        expiresAt: result.new_end_date,
+        tariffName: subscription?.tariff_name,
+      });
+      if (subId != null) navigate(subscriptionDetailsPath(subId), { replace: true });
     },
     onError: (err: unknown) => {
       if (isUncertainPurchaseOutcome(err)) {
@@ -126,14 +153,52 @@ export default function RenewSubscription() {
     );
   }
 
-  const insufficientMatch = error?.match(/^insufficient:(\d+)$/);
+  if (subscriptionError) {
+    return (
+      <div
+        className="mx-auto max-w-lg rounded-2xl p-6 text-center"
+        role="alert"
+        style={{ background: g.cardBg, border: `1px solid ${g.cardBorder}` }}
+      >
+        <p className="mb-4 text-dark-300">
+          {(subscriptionFailure as { response?: { status?: number } })?.response?.status === 404
+            ? t('subscription.notFound', 'Подписка не найдена')
+            : t('subscription.loadError', 'Не удалось загрузить подписку')}
+        </p>
+        <div className="flex justify-center gap-3">
+          <button
+            onClick={() => void refetchSubscription()}
+            className="rounded-xl bg-accent-500 px-5 py-2.5 text-sm text-on-accent"
+          >
+            {t('common.retry', 'Повторить')}
+          </button>
+          <button
+            onClick={() => navigate('/subscriptions')}
+            className="rounded-xl border border-dark-600 px-5 py-2.5 text-sm text-dark-100"
+          >
+            {t('subscription.backToList', 'Мои подписки')}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!subscription) {
+    return (
+      <div role="status" className="rounded-2xl p-6 text-center text-dark-300">
+        {t('subscription.notFound', 'Подписка не найдена')}
+      </div>
+    );
+  }
+
+  const insufficientMatch = error?.match(/^insufficient:(\\d+)$/);
   const missingAmount = insufficientMatch ? Number(insufficientMatch[1]) : null;
 
   return (
     <div className="space-y-5">
       {/* Title */}
       <div className="flex items-center gap-3">
-        <WebBackButton to={`/subscription/purchase?subscriptionId=${subId}`} />
+        <WebBackButton to={subscriptionDetailsPath(subId)} />
         <div>
           <h1 className="text-2xl font-bold" style={{ color: g.text }}>
             {t('subscription.extend', 'Продлить подписку')}
@@ -180,6 +245,22 @@ export default function RenewSubscription() {
             </Link>
           )}
         </section>
+      ) : optionsError ? (
+        <div
+          className="rounded-2xl p-6 text-center"
+          role="alert"
+          style={{ background: g.cardBg, border: `1px solid ${g.cardBorder}` }}
+        >
+          <p className="mb-4" style={{ color: g.textSecondary }}>
+            {t('subscription.loadError', 'Не удалось загрузить варианты продления')}
+          </p>
+          <button
+            onClick={() => void refetchOptions()}
+            className="rounded-xl bg-accent-500 px-5 py-2.5 text-sm font-medium text-on-accent"
+          >
+            {t('common.retry', 'Повторить')}
+          </button>
+        </div>
       ) : !options || options.length === 0 ? (
         <div
           className="rounded-2xl p-6 text-center"

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -71,7 +71,13 @@ vi.mock('../components/dashboard/StatsGrid', () => ({ default: () => null }));
 vi.mock('../components/dashboard/HomeQuickLinks', () => ({ HomeQuickLinks: () => null }));
 vi.mock('../components/dashboard/HomeDevicesSection', () => ({ HomeDevicesSection: () => null }));
 vi.mock('../components/dashboard/PendingGiftCard', () => ({ default: () => null }));
-vi.mock('../components/subscription/SubscriptionListCard', () => ({ default: () => null }));
+vi.mock('../components/subscription/SubscriptionListCard', () => ({
+  default: ({ subscription, onClick }: { subscription: { id: number }; onClick: () => void }) => (
+    <button type="button" data-testid={`subscription-card-${subscription.id}`} onClick={onClick}>
+      {subscription.id}
+    </button>
+  ),
+}));
 vi.mock('../components/subscription/DeviceLimitSheet', () => ({ DeviceLimitSheet: () => null }));
 
 import Dashboard from './Dashboard';
@@ -105,6 +111,11 @@ function activeSubscription(id: number) {
   };
 }
 
+function RouteProbe() {
+  const location = useLocation();
+  return <output data-testid="route-location">{location.pathname}</output>;
+}
+
 function renderDashboard() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -113,6 +124,7 @@ function renderDashboard() {
     <QueryClientProvider client={queryClient}>
       <MemoryRouter>
         <Dashboard />
+        <RouteProbe />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -151,13 +163,27 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('Dashboard subscription state', () => {
+  it('opens management details when an existing multi-tariff card is clicked', async () => {
+    mocks.getSubscriptions.mockResolvedValue({
+      multi_tariff_enabled: true,
+      subscriptions: [{ id: 42, status: 'active', is_trial: false, tariff_name: 'Базовый' }],
+    });
+
+    renderDashboard();
+
+    fireEvent.click(await screen.findByTestId('subscription-card-42'));
+    await waitFor(() =>
+      expect(screen.getByTestId('route-location').textContent).toBe('/subscriptions/42'),
+    );
+  });
+
   it('waits for multi-tariff configuration before requesting the single subscription', async () => {
     const pendingConfig = deferred<{ multi_tariff_enabled: boolean; subscriptions: [] }>();
     mocks.getSubscriptions.mockReturnValue(pendingConfig.promise);
 
     renderDashboard();
 
-    expect(screen.getByRole('status')).toBeTruthy();
+    expect(screen.getAllByRole('status').length).toBeGreaterThan(0);
     expect(mocks.getSubscription).not.toHaveBeenCalled();
     expect(screen.queryByTestId('active-subscription')).toBeNull();
 

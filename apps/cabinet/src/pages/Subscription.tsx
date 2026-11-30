@@ -2,7 +2,7 @@ import { useAuthStore } from '@/store/auth';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Navigate, useNavigate, useParams } from 'react-router';
+import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
 import { balanceApi } from '../api/balance';
 import { subscriptionApi } from '../api/subscription';
 import { WebBackButton } from '../components/WebBackButton';
@@ -26,6 +26,7 @@ import { ServerManagementSheet } from '../components/subscription/sheets/ServerM
 import { DeleteSubscriptionSheet } from '../components/subscription/sheets/DeleteSubscriptionSheet';
 import { PageSkeleton, Skeleton } from '@/components/ui/skeleton';
 import { safeLocal } from '../utils/safeStorage';
+import { trafficRetryCooldownTimestamp } from '../utils/trafficRefreshCooldown';
 
 export default function Subscription() {
   const userId = useAuthStore((state) => state.user?.id);
@@ -33,7 +34,11 @@ export default function Subscription() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { subscriptionId: subIdParam } = useParams<{ subscriptionId?: string }>();
-  const subscriptionId = subIdParam ? parseInt(subIdParam, 10) : undefined;
+  const parsedSubscriptionId =
+    subIdParam && /^\d+$/.test(subIdParam) ? Number(subIdParam) : undefined;
+  const subscriptionId =
+    parsedSubscriptionId && parsedSubscriptionId > 0 ? parsedSubscriptionId : undefined;
+  const [searchParams, setSearchParams] = useSearchParams();
   const { isDark } = useTheme();
   const g = getGlassColors(isDark);
   const [showDeleteSheet, setShowDeleteSheet] = useState(false);
@@ -43,7 +48,9 @@ export default function Subscription() {
   const [devicesToAdd, setDevicesToAdd] = useState(1);
   const [showDeviceReduction, setShowDeviceReduction] = useState(false);
   const [targetDeviceLimit, setTargetDeviceLimit] = useState<number>(1);
-  const [showTrafficTopup, setShowTrafficTopup] = useState(false);
+  const [showTrafficTopup, setShowTrafficTopup] = useState(
+    () => searchParams.get('action') === 'traffic',
+  );
   const [selectedTrafficPackage, setSelectedTrafficPackage] = useState<number | null>(null);
   const [showServerManagement, setShowServerManagement] = useState(false);
   const [selectedServersToUpdate, setSelectedServersToUpdate] = useState<string[]>([]);
@@ -67,9 +74,16 @@ export default function Subscription() {
   });
   const isMultiTariff = multiSubData?.multi_tariff_enabled ?? false;
 
-  const { data: subscriptionResponse, isLoading } = useQuery({
+  const {
+    data: subscriptionResponse,
+    isLoading,
+    isError: subscriptionError,
+    error: subscriptionFailure,
+    refetch: refetchSubscription,
+  } = useQuery({
     queryKey: ['subscription', subscriptionId, userId],
     queryFn: () => subscriptionApi.getSubscription(subscriptionId),
+    enabled: Boolean(subscriptionId),
     retry: false,
     staleTime: 0,
     refetchOnMount: 'always',
@@ -137,6 +151,15 @@ export default function Subscription() {
       safeLocal.setItem(`traffic_refresh_ts_${subscriptionId ?? 'default'}`, Date.now().toString());
       queryClient.invalidateQueries({ queryKey: ['subscription', subscriptionId] });
     },
+    onError: (error) => {
+      const cooldownTimestamp = trafficRetryCooldownTimestamp(error);
+      if (cooldownTimestamp !== null) {
+        safeLocal.setItem(
+          `traffic_refresh_ts_${subscriptionId ?? 'default'}`,
+          String(cooldownTimestamp),
+        );
+      }
+    },
   });
 
   // Track if we've already triggered auto-refresh this session
@@ -157,10 +180,8 @@ export default function Subscription() {
     refreshTrafficMutation.mutate();
   }, [subscription, refreshTrafficMutation, subscriptionId]);
 
-  // In multi-tariff mode without a specific subscription ID, redirect to list
-  if (isMultiTariff && !subscriptionId && !isLoading) {
-    return <Navigate to="/subscriptions" replace />;
-  }
+  // A detail route must have a valid, explicit ID; never fall back to another row.
+  if (!subscriptionId) return <Navigate to="/subscriptions" replace />;
 
   if (isLoading) {
     return (
@@ -168,6 +189,39 @@ export default function Subscription() {
         <Skeleton variant="card" className="h-64" />
         <Skeleton variant="card" count={2} className="h-20" />
       </PageSkeleton>
+    );
+  }
+
+  if (subscriptionError) {
+    return (
+      <div className="mx-auto max-w-lg p-6 text-center" role="alert">
+        <h2 className="mb-2 text-xl font-bold text-dark-50">
+          {(subscriptionFailure as { response?: { status?: number } })?.response?.status === 404
+            ? t('subscription.notFound', 'Подписка не найдена')
+            : t('subscription.loadError', 'Не удалось загрузить подписку')}
+        </h2>
+        <p className="mb-5 text-sm text-dark-400">
+          {(subscriptionFailure as { response?: { status?: number } })?.response?.status === 404
+            ? t('subscription.notFoundDesc', 'Подписка удалена или недоступна')
+            : t('lite.error.hint', 'Проверьте связь и повторите')}
+        </p>
+        <div className="flex justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => void refetchSubscription()}
+            className="rounded-xl bg-accent-500 px-5 py-2.5 text-sm font-medium text-on-accent"
+          >
+            {t('common.retry', 'Повторить')}
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('/subscriptions')}
+            className="rounded-xl border border-dark-600 px-5 py-2.5 text-sm text-dark-100"
+          >
+            {t('subscription.backToList', 'Мои подписки')}
+          </button>
+        </div>
+      </div>
     );
   }
 
@@ -296,32 +350,33 @@ export default function Subscription() {
             {t('subscription.additionalOptions.title')}
           </h2>
 
-          {/* Buy Devices */}
-          <DeviceTopupSheet
-            open={showDeviceTopup}
-            onOpen={() => setShowDeviceTopup(true)}
-            onClose={() => setShowDeviceTopup(false)}
-            subscription={subscription}
-            subscriptionId={subscriptionId}
-            devicesToAdd={devicesToAdd}
-            onDevicesToAddChange={setDevicesToAdd}
-            purchaseOptions={purchaseOptions}
-            isDark={isDark}
-          />
-
-          {/* Reduce Devices */}
-          <div className="mt-4">
-            <DeviceReductionSheet
-              open={showDeviceReduction}
-              onOpen={() => setShowDeviceReduction(true)}
-              onClose={() => setShowDeviceReduction(false)}
-              subscriptionPresent={!!subscription}
-              subscriptionId={subscriptionId}
-              targetDeviceLimit={targetDeviceLimit}
-              onTargetDeviceLimitChange={setTargetDeviceLimit}
-              isDark={isDark}
-            />
-          </div>
+          {subscription.device_limit !== 0 && (
+            <>
+              <DeviceTopupSheet
+                open={showDeviceTopup}
+                onOpen={() => setShowDeviceTopup(true)}
+                onClose={() => setShowDeviceTopup(false)}
+                subscription={subscription}
+                subscriptionId={subscriptionId}
+                devicesToAdd={devicesToAdd}
+                onDevicesToAddChange={setDevicesToAdd}
+                purchaseOptions={purchaseOptions}
+                isDark={isDark}
+              />
+              <div className="mt-4">
+                <DeviceReductionSheet
+                  open={showDeviceReduction}
+                  onOpen={() => setShowDeviceReduction(true)}
+                  onClose={() => setShowDeviceReduction(false)}
+                  subscriptionPresent={!!subscription}
+                  subscriptionId={subscriptionId}
+                  targetDeviceLimit={targetDeviceLimit}
+                  onTargetDeviceLimitChange={setTargetDeviceLimit}
+                  isDark={isDark}
+                />
+              </div>
+            </>
+          )}
 
           {/* Buy Traffic */}
           {subscription.traffic_limit_gb > 0 && (
@@ -329,7 +384,14 @@ export default function Subscription() {
               <TrafficTopupSheet
                 open={showTrafficTopup}
                 onOpen={() => setShowTrafficTopup(true)}
-                onClose={() => setShowTrafficTopup(false)}
+                onClose={() => {
+                  setShowTrafficTopup(false);
+                  if (searchParams.get('action') === 'traffic') {
+                    const nextParams = new URLSearchParams(searchParams);
+                    nextParams.delete('action');
+                    setSearchParams(nextParams, { replace: true });
+                  }
+                }}
                 subscription={subscription}
                 subscriptionId={subscriptionId}
                 selectedTrafficPackage={selectedTrafficPackage}

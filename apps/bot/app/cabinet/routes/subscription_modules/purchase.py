@@ -86,6 +86,11 @@ REMNAWAVE_SYNC_TIMEOUT = 10.0
 router = APIRouter()
 
 
+def _all_available_tariffs_purchased(tariffs: list[Tariff], purchased_tariff_ids: set[int]) -> bool:
+    """Return true only when every tariff in the currently available catalog is owned."""
+    return bool(tariffs) and all(tariff.id in purchased_tariff_ids for tariff in tariffs)
+
+
 class _DeferredCommitSession:
     """Keep provider adapter commits inside the tariff-checkout transaction."""
 
@@ -632,15 +637,15 @@ async def get_purchase_options(
                 active_subs = await get_active_subscriptions_by_user_id(db, user.id)
                 purchased_tariff_ids = {s.tariff_id for s in active_subs if s.tariff_id and not s.is_trial}
 
-                if subscription_id:
+                if subscription_id is not None:
                     from app.database.crud.subscription import get_subscription_by_id_for_user
 
                     subscription = await get_subscription_by_id_for_user(db, subscription_id, user.id)
-                elif active_subs:
-                    _non_daily = [s for s in active_subs if not getattr(s, 'is_daily_tariff', False)]
-                    _pool = _non_daily or active_subs
-                    subscription = max(_pool, key=lambda s: s.days_left)
+                    if subscription is None:
+                        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='Subscription not found')
                 else:
+                    # No subscription_id means an independent new purchase. Never
+                    # infer a renewal/switch target from whichever subscription is active.
                     subscription = None
             else:
                 purchased_tariff_ids = set()
@@ -711,7 +716,7 @@ async def get_purchase_options(
                 'subscription_on_free_tariff': subscription_on_free_tariff,
                 'has_subscription': subscription is not None,
                 # Multi-tariff: all tariffs purchased flag for frontend fallback
-                'all_tariffs_purchased': len(purchased_tariff_ids) >= len(tariffs)
+                'all_tariffs_purchased': _all_available_tariffs_purchased(tariffs, purchased_tariff_ids)
                 if settings.is_multi_tariff_enabled()
                 else False,
                 # Направления смены тарифа
@@ -750,6 +755,8 @@ async def get_purchase_options(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(e),
         )
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error('Failed to build purchase options for user', user_id=user.id, error=e)
         raise HTTPException(
@@ -976,26 +983,25 @@ async def _resolve_tariff_purchase_target(
             existing_subscription = await get_subscription_by_id_for_user(db, request.subscription_id, user.id)
             if existing_subscription is None:
                 raise HTTPException(status_code=404, detail='Subscription not found')
-            if existing_subscription is not None and existing_subscription.tariff_id is None:
-                # Старая подписка (куплена в классике, тариф не задан): тариф
-                # надевается на неё же — та же строка и тот же аккаунт панели,
-                # у человека остаётся прежняя ссылка. Живая подписка этого
-                # тарифа уже есть → отказ до списания, а не падение на
-                # частичном уникальном индексе после.
+            if existing_subscription.tariff_id is None:
+                # Explicit legacy conversion: preserve the same row and panel link.
                 await _ensure_tariff_not_already_active(db, user.id, tariff.id)
-            elif existing_subscription and existing_subscription.tariff_id != tariff.id:
-                # A paid switch must use the switch endpoint and its quote.
-                # Discarding the explicit source would charge for a new
-                # subscription (or renew a different one) instead.
-                if not existing_subscription.is_trial and existing_subscription.actual_status in (
-                    'active',
-                    'limited',
-                ):
+            elif existing_subscription.tariff_id != tariff.id:
+                # An explicitly selected trial is converted in place, preserving its
+                # identity. Paid active subscriptions must use the switch endpoint.
+                if existing_subscription.is_trial:
+                    logger.info(
+                        'Cabinet purchase: converting explicitly selected trial subscription',
+                        subscription_id=existing_subscription.id,
+                        request_tariff_id=tariff.id,
+                        user_id=user.id,
+                    )
+                else:
                     source_tariff = await get_tariff_by_id(db, existing_subscription.tariff_id)
                     purchase_fallback = (
                         settings.TARIFF_SWITCH_RESET_FREE_DAYS and source_tariff is not None and source_tariff.is_free
                     )
-                    if not purchase_fallback:
+                    if existing_subscription.actual_status in ('active', 'limited') and not purchase_fallback:
                         raise HTTPException(
                             status_code=status.HTTP_409_CONFLICT,
                             detail={
@@ -1004,44 +1010,23 @@ async def _resolve_tariff_purchase_target(
                                 'Обновите страницу и выберите «Сменить тариф».',
                             },
                         )
-                # Trial/expired/free-source purchases retain their existing
-                # conversion policy; they have no paid switch quote.
-                logger.warning(
-                    'Cabinet purchase: explicit subscription_id has divergent tariff_id; falling back',
-                    request_subscription_id=request.subscription_id,
-                    pinned_tariff_id=existing_subscription.tariff_id,
-                    request_tariff_id=tariff.id,
-                    user_id=user.id,
-                )
-                existing_subscription = None
-        if existing_subscription is None:
-            from app.database.crud.subscription import get_subscription_by_user_and_tariff
-
-            # include_inactive=True so an EXPIRED (or disabled) trial of THIS
-            # tariff is found and converted in place via the extend branch
-            # below (same Remnawave user → same link). Without it the expired
-            # trial is invisible → killed → re-created with a new link.
-            existing_subscription = await get_subscription_by_user_and_tariff(
-                db, user.id, tariff.id, include_inactive=True
-            )
+                    logger.warning(
+                        'Cabinet purchase: explicit subscription_id has divergent tariff_id; starting new purchase',
+                        request_subscription_id=request.subscription_id,
+                        pinned_tariff_id=existing_subscription.tariff_id,
+                        request_tariff_id=tariff.id,
+                        user_id=user.id,
+                    )
+                    existing_subscription = None
+        # No ID means a new purchase. Never infer a target from another subscription.
     elif request.subscription_id is not None:
         existing_subscription = await get_subscription_by_id_for_user(db, request.subscription_id, user.id)
         if existing_subscription is None:
             raise HTTPException(status_code=404, detail='Subscription not found')
     else:
         existing_subscription = await get_subscription_by_user_id(db, user.id)
-    if (
-        existing_subscription is None
-        and settings.is_multi_tariff_enabled()
-        and (
-            isinstance(request, TariffPurchasePreviewRequest)
-            or getattr(request, 'selected_device_limit', None) is not None
-        or getattr(request, 'quote_id', None) is not None
-        )
-    ):
-        from app.database.crud.subscription import resolve_trial_conversion_candidate
-
-        existing_subscription = await resolve_trial_conversion_candidate(db, user.id, tariff.id)
+    # A trial conversion is also an explicit operation. Do not bind an
+    # unscoped preview/checkout to a trial merely because one exists for this user.
     if existing_subscription is not None:
         from app.services.cispay_recurrent_guard import require_no_cispay
 
@@ -1124,7 +1109,7 @@ async def purchase_tariff(
     db: AsyncSession = Depends(get_cabinet_db),
 ) -> dict[str, Any]:
     """Purchase a tariff using balance or a configured one-time gateway."""
-    if request.payment_mode == 'gateway':
+    if getattr(request, 'payment_mode', 'balance') == 'gateway':
         return await _create_gateway_tariff_checkout(request, user, db)
     return await _process_tariff_purchase(request, user, db)
 
@@ -1140,7 +1125,8 @@ async def _process_tariff_purchase(
     purchase_user_id = user.id
     checkout_external_id = None
     selected_devices = getattr(request, 'selected_device_limit', None)
-    device_checkout = selected_devices is not None or request.quote_id is not None
+    quote_id = getattr(request, 'quote_id', None)
+    device_checkout = selected_devices is not None or quote_id is not None
     gateway_intent = verified_payment.get('intent') if verified_payment else None
     transaction_method = PaymentMethod.BALANCE
     try:
@@ -1340,7 +1326,7 @@ async def _process_tariff_purchase(
                         next_daily_charge_kopeks=saved_terms.get('next_daily_charge_kopeks'),
                     )
                 else:
-                    agreed_terms = await load_purchase_quote(user.id, 'cabinet', request.quote_id)
+                    agreed_terms = await load_purchase_quote(user.id, 'cabinet', quote_id)
                     quote = await calculate_purchase_quote(
                         tariff,
                         user,
@@ -1682,19 +1668,14 @@ async def _process_tariff_purchase(
             # панельный юзер + мёртвый триал, висящий в кабинете. Его остаток
             # дней переносит extend_subscription внутри конверсии, поэтому в
             # _bonus_seconds кандидат не попадает — двойного начисления нет.
-            # resolve_trial_conversion_candidate повторяет приоритеты
-            # create_paid_subscription (в т.ч. вернёт None, когда сработает
-            # revive-ветка #3004) — тогда триал глушится по-старому: с переносом
-            # остатка и отключением панельного юзера в цикле ниже.
+            # The explicit conversion path already has its selected trial in
+            # `subscription`. An unscoped fresh purchase ends trials rather than
+            # silently converting one of them into the purchased tariff.
             _conversion_trial = None
-            if subscription is None and settings.is_multi_tariff_enabled():
-                from app.database.crud.subscription import resolve_trial_conversion_candidate
-
-                _conversion_trial = await resolve_trial_conversion_candidate(db, user.id, tariff.id)
             killed_trials = await deactivate_user_trial_subscriptions(
                 db,
                 user.id,
-                exclude_subscription_id=subscription.id if subscription else getattr(_conversion_trial, 'id', None),
+                exclude_subscription_id=subscription.id if subscription else None,
             )
             if should_carry_trial_remaining_days():
                 for _kt in killed_trials:
@@ -1745,6 +1726,7 @@ async def _process_tariff_purchase(
                         connected_squads=squads,
                         tariff_id=tariff.id,
                         conversion_trial=_conversion_trial,
+                        allow_existing_reuse=existing_subscription is not None,
                         **({'commit': False} if is_daily_tariff or device_checkout or managed_purchase else {}),
                     )
                 except IntegrityError:

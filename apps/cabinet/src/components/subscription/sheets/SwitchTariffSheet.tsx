@@ -96,7 +96,10 @@ export function SwitchTariffSheet({
     refetch,
   } = useQuery({
     queryKey: ['tariff-switch-preview', tariffId, subscriptionId],
-    queryFn: () => subscriptionApi.previewTariffSwitch(tariffId!, subscriptionId),
+    queryFn: () => {
+      if (tariffId == null) throw new Error('No tariff selected for preview');
+      return subscriptionApi.previewTariffSwitch(tariffId, subscriptionId);
+    },
     enabled: !!tariffId,
     retry: false,
   });
@@ -168,7 +171,7 @@ export function SwitchTariffSheet({
       ) : previewError ? (
         <div role="alert" className="space-y-3">
           <p className="text-sm text-dark-100">{t('subscription.switchTariff.previewError')}</p>
-          {previewFailure instanceof AxiosError && previewFailure.response?.data?.detail && (
+          {previewFailure && (
             <p className="text-sm text-dark-400">{getErrorMessage(previewFailure)}</p>
           )}
           <button type="button" className="btn-secondary" onClick={() => void refetch()}>

@@ -1,6 +1,5 @@
 import { getLocalizedApiErrorMessage } from '../utils/api-error-display';
 import { useState } from 'react';
-import { hasLegacySubscription, tariffSelectionPath } from '../utils/legacySubscription';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Navigate, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
@@ -56,16 +55,17 @@ export default function Subscriptions() {
   const refreshUser = useAuthStore((state) => state.refreshUser);
   const [trialError, setTrialError] = useState<string | null>(null);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['subscriptions-list'],
     queryFn: () => subscriptionApi.getSubscriptions(),
     staleTime: 30_000,
     refetchOnMount: 'always',
+    retry: false,
   });
 
   const subscriptions = data?.subscriptions ?? [];
   const isMultiTariff = data?.multi_tariff_enabled ?? false;
-  const hasNoSubscriptions = !isLoading && subscriptions.length === 0;
+  const hasNoSubscriptions = !isLoading && !isError && subscriptions.length === 0;
   // Есть ли хотя бы одна НАСТОЯЩАЯ (платная, не триал) живая подписка. От этого
   // зависит CTA: «+ Купить ещё» — только если уже есть платная; иначе показываем
   // явную «Посмотреть тарифы и купить подписку» (триал/истёкшие — это ещё не покупка).
@@ -74,14 +74,13 @@ export default function Subscriptions() {
   );
   // Старая подписка (без тарифа при включённых тарифах) в списке: «купить ещё»
   // не предлагаем, её карточка ведёт на переход на тариф.
-  const hasLegacy = hasLegacySubscription(subscriptions);
 
   // Если у юзера нет подписок — проверяем доступность триала, иначе
   // (в multi-tariff) ему вообще негде увидеть оффер.
   const { data: trialInfo, isLoading: trialLoading } = useQuery({
     queryKey: ['trial-info'],
     queryFn: () => subscriptionApi.getTrialInfo(),
-    enabled: hasNoSubscriptions,
+    enabled: hasNoSubscriptions && !isError,
     staleTime: 30_000,
   });
 
@@ -108,9 +107,32 @@ export default function Subscriptions() {
     },
   });
 
+  if (isError) {
+    return (
+      <div
+        className="mx-auto max-w-lg rounded-2xl border p-8 text-center"
+        role="alert"
+        style={{ background: g.cardBg, borderColor: g.cardBorder }}
+      >
+        <h1 className="mb-2 text-xl font-semibold" style={{ color: g.text }}>
+          {t('subscriptions.loadError', 'Не удалось загрузить подписки')}
+        </h1>
+        <p className="mb-5 text-sm" style={{ color: g.textSecondary }}>
+          {t('lite.error.hint', 'Проверьте связь и повторите')}
+        </p>
+        <button
+          onClick={() => void refetch()}
+          className="rounded-xl bg-accent-500 px-6 py-2.5 text-sm font-medium text-on-accent"
+        >
+          {t('common.retry', 'Повторить')}
+        </button>
+      </div>
+    );
+  }
+
   // Single-tariff mode with one subscription: skip list, go directly to detail
   if (data && !isMultiTariff && subscriptions.length === 1) {
-    return <Navigate to={tariffSelectionPath(subscriptions[0].id)} replace />;
+    return <Navigate to={`/subscriptions/${subscriptions[0].id}`} replace />;
   }
 
   return (
@@ -129,7 +151,7 @@ export default function Subscriptions() {
           </div>
         </div>
         {/* «+ Купить ещё» — только если уже есть платная активная подписка */}
-        {!isLoading && !hasLegacy && hasActivePaid && (
+        {!isLoading && hasActivePaid && (
           <button
             onClick={() => navigate('/subscription/purchase')}
             className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2 text-sm font-medium transition-colors"
@@ -147,7 +169,7 @@ export default function Subscriptions() {
 
       {/* Есть подписки, но платной активной нет (только триал/истёкшие) —
           даём ЯВНУЮ primary-кнопку покупки: мы продаём подписки. */}
-      {!isLoading && subscriptions.length > 0 && !hasActivePaid && !hasLegacy && (
+      {!isLoading && subscriptions.length > 0 && !hasActivePaid && (
         <button
           onClick={() => navigate('/subscription/purchase')}
           className="flex w-full items-center justify-center gap-2 rounded-2xl bg-accent-500 p-3.5 text-sm font-semibold text-on-accent transition-colors hover:bg-accent-600"
@@ -206,7 +228,7 @@ export default function Subscriptions() {
             <SubscriptionListCard
               key={sub.id}
               subscription={sub}
-              onClick={() => navigate(tariffSelectionPath(sub.id))}
+              onClick={() => navigate(`/subscriptions/${sub.id}`)}
             />
           ))}
         </div>

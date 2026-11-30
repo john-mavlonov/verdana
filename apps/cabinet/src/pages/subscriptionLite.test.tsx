@@ -95,11 +95,11 @@ const subscription = {
   device_limit: 5,
 };
 
-function renderScreen() {
+function renderScreen(initialEntry = '/subscriptions/7') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/subscriptions/7']}>
+      <MemoryRouter initialEntries={[initialEntry]}>
         <Routes>
           <Route path="/subscriptions/:subscriptionId" element={<SubscriptionLite />} />
         </Routes>
@@ -152,6 +152,12 @@ describe('SubscriptionLite', () => {
     expect((await screen.findByRole('progressbar')).getAttribute('aria-valuenow')).toBe('32');
   });
 
+  it('открывает панель трафика для выбранной подписки по action query', async () => {
+    renderScreen('/subscriptions/7?action=traffic');
+
+    expect(await screen.findByTestId('traffic-panel')).toBeTruthy();
+  });
+
   it('докупка трафика открывается строкой, а не своей карточкой', async () => {
     renderScreen();
 
@@ -184,7 +190,7 @@ describe('SubscriptionLite', () => {
     renderScreen();
 
     const link = (await screen.findByText('Все настройки подписки')).closest('a');
-    expect(link?.getAttribute('href')).toBe('/subscription/purchase?subscriptionId=7');
+    expect(link?.getAttribute('href')).toBe('/subscriptions/7');
   });
 
   it('продление ведёт на свой экран', async () => {
@@ -230,6 +236,24 @@ describe('SubscriptionLite', () => {
 
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('Не удалось загрузить данные');
+  });
+
+  it('404 для выбранного ID показывает not-found и не ведёт к покупке', async () => {
+    getSubscription.mockRejectedValue(
+      Object.assign(new Error('not found'), { response: { status: 404 } }),
+    );
+    renderScreen();
+
+    expect(await screen.findByRole('heading', { name: 'Подписка не найдена' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /Купить/ })).toBeNull();
+  });
+
+  it('успешный ответ без подписки показывает конечное empty state', async () => {
+    getSubscription.mockResolvedValue({ has_subscription: false, subscription: null });
+    renderScreen();
+
+    expect(await screen.findByRole('heading', { name: 'Подписка не найдена' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Мои подписки' })).toBeTruthy();
   });
 
   it('настройки оплаты и устройств доехали до простого вида', async () => {

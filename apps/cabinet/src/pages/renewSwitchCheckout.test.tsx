@@ -119,7 +119,8 @@ it.each([false, true].flatMap((lite) => [11, 12].map((id) => ({ lite, id }))))(
     state.lite = lite;
     state.limited = false;
     const client = mount(`/subscription/purchase?subscriptionId=${id}`);
-    await screen.findByRole('heading', { level: 1, name: 'subscription.switchTariff.title' });
+    await screen.findByRole('heading', { level: 1, name: 'subscription.title' });
+    expect(screen.getByText('subscription.switchTariff.sourceContext')).toBeTruthy();
     fireEvent.click(
       await screen.findByRole('button', {
         name: /Target/,
@@ -197,7 +198,7 @@ it.each([false, true])('unscoped multi catalog remains a purchase (lite=%s)', as
   await screen.findByText('Target');
   expect(screen.queryByRole('button', { name: 'subscription.switchTariff.switch' })).toBeNull();
   expect(state.preview).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: lite ? /Target/ : 'subscription.purchase' }));
+  fireEvent.click(screen.getByRole('button', { name: /Target/ }));
   fireEvent.click(await screen.findByRole('button', { name: 'subscription.purchase' }));
   await waitFor(() =>
     expect(state.purchase).toHaveBeenCalledWith(
@@ -206,6 +207,7 @@ it.each([false, true])('unscoped multi catalog remains a purchase (lite=%s)', as
       undefined,
       undefined,
       expect.any(String),
+      undefined,
       undefined,
     ),
   );

@@ -31,37 +31,23 @@ async def resolve_subscription(
     user: User,
     subscription_id: int | None,
 ) -> Subscription | None:
-    """Resolve target subscription: by ID in multi-tariff mode, or legacy fallback.
+    """Resolve a scoped subscription, retaining legacy single-subscription lookup.
 
-    Args:
-        db: Database session.
-        user: Current user.
-        subscription_id: Optional subscription ID (from query param).
-
-    Returns:
-        Target Subscription or None if not found.
-
-    Raises:
-        HTTPException: If subscription_id provided but not found for this user.
+    In multi-tariff mode an omitted ID is intentionally unresolved: choosing an
+    arbitrary active row can apply a connection, renewal, or recurring action to
+    the wrong subscription. Callers must pass the selected subscription ID.
     """
-    from fastapi import HTTPException
-
     from app.database.crud.subscription import get_subscription_by_id_for_user
 
-    if subscription_id and settings.is_multi_tariff_enabled():
+    if subscription_id is not None:
         subscription = await get_subscription_by_id_for_user(db, subscription_id, user.id)
-        if not subscription:
+        if subscription is None:
             raise HTTPException(status_code=404, detail='Subscription not found')
+        if subscription.tariff_id is not None:
+            await db.refresh(subscription, ['tariff'])
         return subscription
 
-    if settings.is_multi_tariff_enabled() and not subscription_id:
-        from app.database.crud.subscription import get_active_subscriptions_by_user_id
-
-        active_subs = await get_active_subscriptions_by_user_id(db, user.id)
-        if active_subs:
-            non_daily = [s for s in active_subs if not getattr(s, 'is_daily_tariff', False)]
-            pool = non_daily or active_subs
-            return max(pool, key=lambda s: s.days_left)
+    if settings.is_multi_tariff_enabled():
         return None
 
     await db.refresh(user, ['subscriptions'])

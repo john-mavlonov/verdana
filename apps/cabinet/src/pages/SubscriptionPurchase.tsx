@@ -18,7 +18,7 @@ import { TariffPickerLite } from '../components/subscription/purchase/TariffPick
 import { formatLiteDate } from '@/utils/liteDate';
 import { useLiteMode } from '../hooks/useLiteMode';
 import { ClassicPurchaseWizard } from '../components/subscription/purchase/ClassicPurchaseWizard';
-import { tariffAction } from '../components/subscription/purchase/tariffAction';
+import { getVisibleTariffs, tariffAction } from '../components/subscription/purchase/tariffAction';
 import { ExclamationIcon } from '@/components/icons';
 import { PageSkeleton, Skeleton } from '@/components/ui/skeleton';
 
@@ -51,14 +51,19 @@ export default function SubscriptionPurchase() {
   const TariffPicker = lite ? TariffPickerLite : TariffPickerGrid;
 
   // Subscription query (shares cache with /subscription page)
-  const { data: subscriptionResponse, isLoading } = useQuery({
+  const {
+    data: subscriptionResponse,
+    isLoading,
+    isError: subscriptionError,
+    refetch: refetchSubscription,
+  } = useQuery({
     queryKey: ['subscription', subscriptionId],
     queryFn: () => subscriptionApi.getSubscription(subscriptionId),
+    enabled: subscriptionId !== undefined,
     retry: false,
     staleTime: 0,
     refetchOnMount: 'always',
   });
-  const subscription = subscriptionResponse?.subscription ?? null;
 
   // Purchase options
   const {
@@ -80,12 +85,22 @@ export default function SubscriptionPurchase() {
     isTariffsMode && purchaseOptions && 'tariffs' in purchaseOptions ? purchaseOptions.tariffs : [];
 
   // Multi-tariff: check via subscriptions list query
-  const { data: multiSubData } = useQuery({
+  const {
+    data: multiSubData,
+    isLoading: multiSubLoading,
+    isError: multiSubError,
+    refetch: refetchMultiSub,
+  } = useQuery({
     queryKey: ['subscriptions-list'],
     queryFn: () => subscriptionApi.getSubscriptions(),
     staleTime: 60_000,
+    retry: false,
   });
   const isMultiTariff = multiSubData?.multi_tariff_enabled ?? false;
+  const subscription =
+    isMultiTariff && subscriptionId === undefined
+      ? null
+      : (subscriptionResponse?.subscription ?? null);
   const isScopedSwitch =
     isTariffsMode &&
     subscriptionId === subscription?.id &&
@@ -95,6 +110,11 @@ export default function SubscriptionPurchase() {
       'subscription_on_free_tariff' in purchaseOptions &&
       purchaseOptions.subscription_on_free_tariff
     );
+  const scopedSwitchTariffs = getVisibleTariffs(tariffs, {
+    subscription,
+    isMultiTariff,
+    switchSelection: true,
+  });
 
   // (active promo discount + applyPromoDiscount live in usePromoDiscount;
   //  consumed directly by the sub-components, not threaded as props)
@@ -110,6 +130,7 @@ export default function SubscriptionPurchase() {
   useEffect(() => {
     if (
       didSeedCurrentTariff.current ||
+      subscriptionId === undefined ||
       isLoading ||
       optionsLoading ||
       !multiSubData ||
@@ -181,7 +202,7 @@ export default function SubscriptionPurchase() {
 
   // (classic-mode helpers moved into <ClassicPurchaseWizard>)
 
-  if (isLoading || optionsLoading) {
+  if (isLoading || optionsLoading || multiSubLoading) {
     return (
       <PageSkeleton leading={1} titleWidth="w-56">
         <Skeleton variant="card" className="h-32" />
@@ -190,7 +211,7 @@ export default function SubscriptionPurchase() {
     );
   }
 
-  if (optionsError || (!purchaseOptions && !optionsLoading)) {
+  if (multiSubError || subscriptionError || optionsError || (!purchaseOptions && !optionsLoading)) {
     return (
       <div className="space-y-6">
         <SubscriptionPageHeader subtitle={t('subscription.purchaseSubtitle')} />
@@ -205,7 +226,11 @@ export default function SubscriptionPurchase() {
             {t('subscription.loadError', 'Не удалось загрузить варианты подписки')}
           </p>
           <button
-            onClick={() => refetchOptions()}
+            onClick={() => {
+              if (multiSubError) void refetchMultiSub();
+              if (subscriptionError) void refetchSubscription();
+              if (optionsError) void refetchOptions();
+            }}
             className="rounded-xl bg-accent-500 px-6 py-2 text-sm font-medium text-on-accent transition-colors hover:bg-accent-600"
           >
             {t('common.retry')}
@@ -241,13 +266,9 @@ export default function SubscriptionPurchase() {
               <p className="mb-5 text-sm text-dark-400">
                 {t('subscription.switchTariff.chooseHint')}
               </p>
-              {tariffs.some(
-                (tariff) => tariff.id !== subscription.tariff_id && !tariff.is_purchased,
-              ) ? (
+              {scopedSwitchTariffs.length > 0 ? (
                 <TariffPicker
-                  tariffs={tariffs.filter(
-                    (tariff) => tariff.id !== subscription.tariff_id && !tariff.is_purchased,
-                  )}
+                  tariffs={scopedSwitchTariffs}
                   subscription={subscription}
                   purchaseOptions={purchaseOptions}
                   isTariffsMode={isTariffsMode}

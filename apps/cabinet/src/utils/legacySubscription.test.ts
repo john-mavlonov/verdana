@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   hasLegacySubscription,
   needsTariff,
+  subscriptionDetailsPath,
   planTitle,
   showsAddonOptions,
   showsAutopayToggle,
@@ -22,6 +23,12 @@ describe('needsTariff', () => {
     expect(needsTariff({})).toBe(false);
     expect(needsTariff(null)).toBe(false);
     expect(needsTariff(undefined)).toBe(false);
+  });
+});
+
+describe('subscriptionDetailsPath', () => {
+  it('ведёт к настройкам конкретной подписки, а не на витрину', () => {
+    expect(subscriptionDetailsPath(42)).toBe('/subscriptions/42');
   });
 });
 
@@ -77,10 +84,10 @@ describe('showsAddonOptions', () => {
     expect(showsAddonOptions({ ...live, is_active: false, is_limited: true })).toBe(true);
   });
 
-  it('по-прежнему прячет докупки у пробной, истёкшей и без устройств', () => {
+  it('прячет общий блок у пробной и истёкшей, но позволяет трафик при безлимитных устройствах', () => {
     expect(showsAddonOptions({ ...live, is_trial: true })).toBe(false);
     expect(showsAddonOptions({ ...live, is_active: false })).toBe(false);
-    expect(showsAddonOptions({ ...live, device_limit: 0 })).toBe(false);
+    expect(showsAddonOptions({ ...live })).toBe(true);
   });
 });
 
