@@ -1,0 +1,272 @@
+diff --git a/apps/bot/app/cabinet/routes/balance.py b/apps/bot/app/cabinet/routes/balance.py
+index bd89cec..20f40c7 100644
+--- a/apps/bot/app/cabinet/routes/balance.py
++++ b/apps/bot/app/cabinet/routes/balance.py
+@@ -772,8 +772,13 @@ async def create_topup(
+                     detail='Tribute payment method is unavailable',
+                 )
+ 
++            from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
++
+             user_identifier = user.telegram_id or user.id
+-            payment_url = f'{settings.TRIBUTE_DONATE_LINK}&user_id={user_identifier}'
++            parts = urlsplit(settings.TRIBUTE_DONATE_LINK)
++            query = dict(parse_qsl(parts.query, keep_blank_values=True))
++            query['user_id'] = str(user_identifier)
++            payment_url = urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment))
+             payment_id = f'tribute_{user_identifier}_{request.amount_kopeks}'
+ 
+         elif request.payment_method == 'severpay':
+diff --git a/apps/bot/app/cabinet/routes/subscription_modules/purchase.py b/apps/bot/app/cabinet/routes/subscription_modules/purchase.py
+index 796c368..7edea3c 100644
+--- a/apps/bot/app/cabinet/routes/subscription_modules/purchase.py
++++ b/apps/bot/app/cabinet/routes/subscription_modules/purchase.py
+@@ -105,14 +105,26 @@ class _DeferredCommitSession:
+         await self._session.flush()
+ 
+ 
++GATEWAY_UNSUPPORTED_METHODS = frozenset({'tribute'})
++
++
++def _is_gateway_checkout_supported(method_id: str | None) -> bool:
++    return bool(method_id) and method_id not in GATEWAY_UNSUPPORTED_METHODS
++
++
+ def _resolve_configured_gateway_method(methods: list[dict[str, Any]], requested: str) -> dict[str, Any] | None:
+-    exact = next((method for method in methods if method.get('id') == requested), None)
++    if not _is_gateway_checkout_supported(requested):
++        return None
++    exact = next(
++        (method for method in methods if method.get('id') == requested and _is_gateway_checkout_supported(method.get('id'))),
++        None,
++    )
+     if exact is not None:
+         return exact
+ 
+     for method in sorted(methods, key=lambda item: len(str(item.get('id') or '')), reverse=True):
+         method_id = method.get('id')
+-        if not isinstance(method_id, str) or not requested.startswith(f'{method_id}_'):
++        if not isinstance(method_id, str) or not _is_gateway_checkout_supported(method_id) or not requested.startswith(f'{method_id}_'):
+             continue
+         option_id = requested[len(method_id) + 1 :]
+         options = method.get('options') or []
+@@ -702,6 +714,7 @@ async def get_purchase_options(
+                     ],
+                 }
+                 for method in configured_methods
++                if _is_gateway_checkout_supported(method.get('id'))
+             ]
+ 
+             return {
+diff --git a/apps/bot/app/external/cryptobot.py b/apps/bot/app/external/cryptobot.py
+index ad5f53e..7ed31dc 100644
+--- a/apps/bot/app/external/cryptobot.py
++++ b/apps/bot/app/external/cryptobot.py
+@@ -30,8 +30,9 @@ class CryptoBotService:
+         url = f'{self.base_url}/api/{endpoint}'
+         headers = {'Crypto-Pay-API-Token': self.api_token, 'Content-Type': 'application/json'}
+ 
++        timeout = aiohttp.ClientTimeout(total=15, connect=5, sock_read=10)
+         try:
+-            async with aiohttp.ClientSession() as session:
++            async with aiohttp.ClientSession(timeout=timeout) as session:
+                 request_kwargs: dict[str, Any] = {'headers': headers}
+ 
+                 if method.upper() == 'GET':
+@@ -45,6 +46,14 @@ class CryptoBotService:
+                     url,
+                     **request_kwargs,
+                 ) as response:
++                    if response.content_type != 'application/json':
++                        raw_body = await response.text()
++                        logger.error(
++                            'CryptoBot API non-JSON response',
++                            status=response.status,
++                            body=raw_body[:300],
++                        )
++                        return None
+                     response_data = await response.json()
+ 
+                     if response.status == 200 and response_data.get('ok'):
+diff --git a/apps/bot/app/services/payment/tribute.py b/apps/bot/app/services/payment/tribute.py
+index 465f61c..440e755 100644
+--- a/apps/bot/app/services/payment/tribute.py
++++ b/apps/bot/app/services/payment/tribute.py
+@@ -42,20 +42,20 @@ class TributePaymentMixin:
+             logger.error('Ошибка создания Tribute платежа', error=error)
+             raise
+ 
+-    def verify_tribute_webhook(self, data: dict[str, object], signature: str) -> bool:
+-        """Проверяет подпись запроса, присланного Tribute."""
+-        if not settings.TRIBUTE_API_KEY:
++    def verify_tribute_webhook(self, raw_body: bytes | str, signature: str) -> bool:
++        """Проверяет подпись запроса, присланного Tribute по сырому телу HTTP-запроса."""
++        if not settings.TRIBUTE_API_KEY or not signature:
+             return False
+ 
+         try:
+-            message = str(data).encode()
++            message = raw_body.encode('utf-8') if isinstance(raw_body, str) else raw_body
+             expected_signature = hmac.new(
+-                settings.TRIBUTE_API_KEY.encode(),
++                settings.TRIBUTE_API_KEY.encode('utf-8'),
+                 message,
+                 hashlib.sha256,
+             ).hexdigest()
+ 
+-            return hmac.compare_digest(signature, expected_signature)
++            return hmac.compare_digest(signature.strip().lower(), expected_signature.lower())
+ 
+         except Exception as error:
+             logger.error('Ошибка проверки Tribute webhook', error=error)
+diff --git a/apps/bot/app/services/payment_service.py b/apps/bot/app/services/payment_service.py
+index 7ab81c7..1b8325f 100644
+--- a/apps/bot/app/services/payment_service.py
++++ b/apps/bot/app/services/payment_service.py
+@@ -984,18 +984,41 @@ class PaymentService(
+             return None
+ 
+         # --- CryptoBot --------------------------------------------------------
+-        if payment_method == 'cryptobot':
+-            if self.cryptobot_service is None:
++        if _base == 'cryptobot' or payment_method == 'cryptobot':
++            if self.cryptobot_service is None or not settings.is_cryptobot_enabled():
+                 logger.warning('CryptoBot is not enabled, cannot create guest payment')
+                 return None
+ 
+-            amount_rubles = amount_kopeks / 100
++            from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
++
++            try:
++                rate = await currency_converter.get_usd_to_rub_rate()
++            except Exception:
++                rate = 0.0
++            if not rate or rate <= 0:
++                rate = 95.0
++
+             try:
+-                amount_usd = await currency_converter.rub_to_usd(amount_rubles)
+-            except Exception as conv_error:
++                amount_usd = float(
++                    (Decimal(amount_kopeks) / Decimal(100) / Decimal(str(rate))).quantize(
++                        Decimal('0.01'), rounding=ROUND_HALF_UP
++                    )
++                )
++            except (InvalidOperation, ValueError) as conv_error:
+                 logger.error('Currency conversion failed for CryptoBot guest payment', error=conv_error)
+                 return None
+ 
++            if amount_usd <= 0:
++                logger.warning('CryptoBot guest payment amount_usd is non-positive', amount_kopeks=amount_kopeks)
++                return None
++
++            allowed_assets = {a.upper() for a in settings.get_cryptobot_assets()}
++            selected_asset = (
++                _option.upper()
++                if _option and _option.upper() in allowed_assets
++                else settings.CRYPTOBOT_DEFAULT_ASSET
++            )
++
+             # Encode guest metadata into the payload string (CryptoBot uses payload, not metadata dict)
+             payload_str = json.dumps(guest_metadata, ensure_ascii=False)
+ 
+@@ -1003,13 +1026,19 @@ class PaymentService(
+                 db=db,
+                 user_id=None,
+                 amount_usd=amount_usd,
+-                asset='USDT',
++                asset=selected_asset,
+                 description=description,
+                 payload=payload_str,
+             )
+             if result:
+                 # CryptoBot stores guest_metadata in the payload field (no metadata_json column)
+-                payment_url = result.get('bot_invoice_url') or result.get('mini_app_invoice_url')
++                payment_url = (
++                    result.get('bot_invoice_url')
++                    or result.get('mini_app_invoice_url')
++                    or result.get('web_app_invoice_url')
++                )
++                if not payment_url:
++                    return None
+                 return {
+                     'payment_url': payment_url,
+                     'payment_id': result.get('invoice_id'),
+diff --git a/apps/bot/app/webserver/payments.py b/apps/bot/app/webserver/payments.py
+index 72e3cbb..3f1299d 100644
+--- a/apps/bot/app/webserver/payments.py
++++ b/apps/bot/app/webserver/payments.py
+@@ -567,9 +567,10 @@ def create_payment_router(bot: Bot, payment_service: PaymentService) -> APIRoute
+                 )
+             except Exception as e:
+                 logger.exception('CryptoBot webhook processing error', e=e)
++                # 5xx — CryptoBot повторит доставку; обработка идемпотентна по invoice_id
+                 return JSONResponse(
+                     {'status': 'error', 'reason': 'processing_failed'},
+-                    status_code=status.HTTP_400_BAD_REQUEST,
++                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                 )
+ 
+         routes_registered = True
+diff --git a/apps/cabinet/src/components/subscription/purchase/TariffPurchaseForm.tsx b/apps/cabinet/src/components/subscription/purchase/TariffPurchaseForm.tsx
+index 5f8cb63..417d8c8 100644
+--- a/apps/cabinet/src/components/subscription/purchase/TariffPurchaseForm.tsx
++++ b/apps/cabinet/src/components/subscription/purchase/TariffPurchaseForm.tsx
+@@ -344,10 +344,19 @@ export function TariffPurchaseForm({
+   const dailyPriceChanges =
+     deviceQuote?.next_daily_charge_kopeks != null &&
+     deviceQuote.next_daily_charge_kopeks !== deviceQuote.total_kopeks;
++  const gatewayAmountKopeks = deviceQuote?.total_kopeks;
++  const gatewayAmountWithinLimits =
++    gatewayAmountKopeks === undefined ||
++    (gatewayAmountKopeks > 0 &&
++      (selectedGatewayMethodData?.min_amount_kopeks == null ||
++        gatewayAmountKopeks >= selectedGatewayMethodData.min_amount_kopeks) &&
++      (selectedGatewayMethodData?.max_amount_kopeks == null ||
++        gatewayAmountKopeks <= selectedGatewayMethodData.max_amount_kopeks));
+   const paymentReady =
+     paymentMode === 'balance' ||
+     (devicePreviewEnabled &&
+       Boolean(selectedGatewayPaymentMethod) &&
++      gatewayAmountWithinLimits &&
+       (!needsGatewayPhone || isValidPaymentPhone(paymentPhone)));
+   const gatewayPayment =
+     paymentMode === 'gateway' && selectedGatewayPaymentMethod
+@@ -407,7 +416,15 @@ export function TariffPurchaseForm({
+       // the partial UNIQUE on uq_subscriptions_user_tariff_active.
+       if (isDailyTariff && !devicePreviewEnabled) {
+         checkoutRequestSent.current = true;
+-        return subscriptionApi.purchaseTariff(tariff.id, days, trafficGb, subscriptionId);
++        return subscriptionApi.purchaseTariff(
++          tariff.id,
++          days,
++          trafficGb,
++          subscriptionId,
++          undefined,
++          undefined,
++          gatewayPayment,
++        );
+       }
+       const signature = JSON.stringify([
+         tariff.id,
+@@ -447,10 +464,16 @@ export function TariffPurchaseForm({
+     },
+     onError: (error) => {
+       const status = (error as { response?: { status?: number } }).response?.status;
+-      // A transport failure or 5xx can follow a committed purchase. Retry the
+-      // original identity and consent even if the quote subsequently expires.
+-      setUncertainCheckout(checkoutRequestSent.current && (status === undefined || status >= 500));
+-      if (devicePreviewEnabled && status !== undefined && status < 500) deviceQuoteQuery.refetch();
++      // Only balance debits can leave an uncertain committed purchase on 5xx.
++      // Gateway 502 errors roll back before redirect and require a fresh quote/checkout.
++      const keepUncertain =
++        paymentMode === 'balance' &&
++        checkoutRequestSent.current &&
++        (status === undefined || status >= 500);
++      setUncertainCheckout(keepUncertain);
++      if (devicePreviewEnabled && (!keepUncertain || (status !== undefined && status < 500))) {
++        deviceQuoteQuery.refetch();
++      }
+     },
+     onSuccess: (data) => {
+       setUncertainCheckout(false);

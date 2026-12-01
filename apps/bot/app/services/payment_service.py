@@ -984,17 +984,40 @@ class PaymentService(
             return None
 
         # --- CryptoBot --------------------------------------------------------
-        if payment_method == 'cryptobot':
-            if self.cryptobot_service is None:
+        if _base == 'cryptobot' or payment_method == 'cryptobot':
+            if self.cryptobot_service is None or not settings.is_cryptobot_enabled():
                 logger.warning('CryptoBot is not enabled, cannot create guest payment')
                 return None
 
-            amount_rubles = amount_kopeks / 100
+            from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+
             try:
-                amount_usd = await currency_converter.rub_to_usd(amount_rubles)
-            except Exception as conv_error:
+                rate = await currency_converter.get_usd_to_rub_rate()
+            except Exception:
+                rate = 0.0
+            if not rate or rate <= 0:
+                rate = 95.0
+
+            try:
+                amount_usd = float(
+                    (Decimal(amount_kopeks) / Decimal(100) / Decimal(str(rate))).quantize(
+                        Decimal('0.01'), rounding=ROUND_HALF_UP
+                    )
+                )
+            except (InvalidOperation, ValueError) as conv_error:
                 logger.error('Currency conversion failed for CryptoBot guest payment', error=conv_error)
                 return None
+
+            if amount_usd <= 0:
+                logger.warning('CryptoBot guest payment amount_usd is non-positive', amount_kopeks=amount_kopeks)
+                return None
+
+            allowed_assets = {a.upper() for a in settings.get_cryptobot_assets()}
+            selected_asset = (
+                _option.upper()
+                if _option and _option.upper() in allowed_assets
+                else settings.CRYPTOBOT_DEFAULT_ASSET
+            )
 
             # Encode guest metadata into the payload string (CryptoBot uses payload, not metadata dict)
             payload_str = json.dumps(guest_metadata, ensure_ascii=False)
@@ -1003,13 +1026,19 @@ class PaymentService(
                 db=db,
                 user_id=None,
                 amount_usd=amount_usd,
-                asset='USDT',
+                asset=selected_asset,
                 description=description,
                 payload=payload_str,
             )
             if result:
                 # CryptoBot stores guest_metadata in the payload field (no metadata_json column)
-                payment_url = result.get('bot_invoice_url') or result.get('mini_app_invoice_url')
+                payment_url = (
+                    result.get('bot_invoice_url')
+                    or result.get('mini_app_invoice_url')
+                    or result.get('web_app_invoice_url')
+                )
+                if not payment_url:
+                    return None
                 return {
                     'payment_url': payment_url,
                     'payment_id': result.get('invoice_id'),

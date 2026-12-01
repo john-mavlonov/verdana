@@ -344,10 +344,19 @@ export function TariffPurchaseForm({
   const dailyPriceChanges =
     deviceQuote?.next_daily_charge_kopeks != null &&
     deviceQuote.next_daily_charge_kopeks !== deviceQuote.total_kopeks;
+  const gatewayAmountKopeks = deviceQuote?.total_kopeks;
+  const gatewayAmountWithinLimits =
+    gatewayAmountKopeks === undefined ||
+    (gatewayAmountKopeks > 0 &&
+      (selectedGatewayMethodData?.min_amount_kopeks == null ||
+        gatewayAmountKopeks >= selectedGatewayMethodData.min_amount_kopeks) &&
+      (selectedGatewayMethodData?.max_amount_kopeks == null ||
+        gatewayAmountKopeks <= selectedGatewayMethodData.max_amount_kopeks));
   const paymentReady =
     paymentMode === 'balance' ||
     (devicePreviewEnabled &&
       Boolean(selectedGatewayPaymentMethod) &&
+      gatewayAmountWithinLimits &&
       (!needsGatewayPhone || isValidPaymentPhone(paymentPhone)));
   const gatewayPayment =
     paymentMode === 'gateway' && selectedGatewayPaymentMethod
@@ -407,7 +416,15 @@ export function TariffPurchaseForm({
       // the partial UNIQUE on uq_subscriptions_user_tariff_active.
       if (isDailyTariff && !devicePreviewEnabled) {
         checkoutRequestSent.current = true;
-        return subscriptionApi.purchaseTariff(tariff.id, days, trafficGb, subscriptionId);
+        return subscriptionApi.purchaseTariff(
+          tariff.id,
+          days,
+          trafficGb,
+          subscriptionId,
+          undefined,
+          undefined,
+          gatewayPayment,
+        );
       }
       const signature = JSON.stringify([
         tariff.id,
@@ -447,10 +464,16 @@ export function TariffPurchaseForm({
     },
     onError: (error) => {
       const status = (error as { response?: { status?: number } }).response?.status;
-      // A transport failure or 5xx can follow a committed purchase. Retry the
-      // original identity and consent even if the quote subsequently expires.
-      setUncertainCheckout(checkoutRequestSent.current && (status === undefined || status >= 500));
-      if (devicePreviewEnabled && status !== undefined && status < 500) deviceQuoteQuery.refetch();
+      // Only balance debits can leave an uncertain committed purchase on 5xx.
+      // Gateway 502 errors roll back before redirect and require a fresh quote/checkout.
+      const keepUncertain =
+        paymentMode === 'balance' &&
+        checkoutRequestSent.current &&
+        (status === undefined || status >= 500);
+      setUncertainCheckout(keepUncertain);
+      if (devicePreviewEnabled && (!keepUncertain || (status !== undefined && status < 500))) {
+        deviceQuoteQuery.refetch();
+      }
     },
     onSuccess: (data) => {
       setUncertainCheckout(false);

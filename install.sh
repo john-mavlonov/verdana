@@ -169,11 +169,36 @@ backup_database() {
   fi
 }
 
+prepare_locales_bind_mount() {
+  local dir="$ROOT_DIR/apps/bot/locales"
+  local owner target_owner mode
+  [[ ! -L "$dir" ]] || fail "Каталог bind mount не должен быть символической ссылкой: $dir"
+  mkdir -p "$dir"
+  owner="$(stat -c '%u:%g' "$dir")" || fail "Не удалось определить владельца каталога: $dir"
+  target_owner="$(id -u):1000"
+
+  # Git needs write access to the directory to replace tracked locale files.
+  # The bot can write through its group (GID 1000); new files inherit that group.
+  if [[ "$owner" != "$target_owner" ]] &&
+    ! chown "$target_owner" "$dir" 2>/dev/null; then
+    if ! command -v sudo >/dev/null 2>&1 || ! sudo chown "$target_owner" "$dir"; then
+      fail "Не удалось настроить владельца каталога локализаций: $dir"
+    fi
+  fi
+  mode="$(stat -c '%a' "$dir")" || fail "Не удалось определить права каталога: $dir"
+  if (( (8#$mode & 8#2770) != 8#2770 )); then
+    if ! chmod u+rwx,g+rwx,g+s "$dir" 2>/dev/null || [[ ! -g "$dir" ]]; then
+      if ! command -v sudo >/dev/null 2>&1 || ! sudo chmod u+rwx,g+rwx,g+s "$dir"; then
+        fail "Не удалось настроить права каталога локализаций: $dir"
+      fi
+    fi
+  fi
+}
+
 prepare_writable_bind_mounts() {
   local -a writable_dirs=(
     "$ROOT_DIR/apps/bot/data"
     "$ROOT_DIR/apps/bot/logs"
-    "$ROOT_DIR/apps/bot/locales"
     "$ROOT_DIR/apps/bot/uploads"
   )
   local -a dirs_to_chown=()
@@ -269,6 +294,7 @@ if [[ "$ACTION" == "update" ]]; then
     if [[ "$BACKUP_AFTER_ENV" == "0" ]]; then
       backup_database
     fi
+    prepare_locales_bind_mount
     INSTALLER_HASH_BEFORE="$(git hash-object "$ROOT_DIR/install.sh")"
 
     run_silent_step "Получение изменений из origin/$BRANCH" git fetch origin "$BRANCH"
@@ -494,6 +520,7 @@ PY
 if [[ "$BACKUP_AFTER_ENV" == "1" ]]; then
   backup_database
 fi
+prepare_locales_bind_mount
 prepare_writable_bind_mounts
 "${DOCKER[@]}" compose config --quiet
 # PostgreSQL and Redis keep their named volumes and existing containers.

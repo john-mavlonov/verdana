@@ -105,14 +105,26 @@ class _DeferredCommitSession:
         await self._session.flush()
 
 
+GATEWAY_UNSUPPORTED_METHODS = frozenset({'tribute'})
+
+
+def _is_gateway_checkout_supported(method_id: str | None) -> bool:
+    return bool(method_id) and method_id not in GATEWAY_UNSUPPORTED_METHODS
+
+
 def _resolve_configured_gateway_method(methods: list[dict[str, Any]], requested: str) -> dict[str, Any] | None:
-    exact = next((method for method in methods if method.get('id') == requested), None)
+    if not _is_gateway_checkout_supported(requested):
+        return None
+    exact = next(
+        (method for method in methods if method.get('id') == requested and _is_gateway_checkout_supported(method.get('id'))),
+        None,
+    )
     if exact is not None:
         return exact
 
     for method in sorted(methods, key=lambda item: len(str(item.get('id') or '')), reverse=True):
         method_id = method.get('id')
-        if not isinstance(method_id, str) or not requested.startswith(f'{method_id}_'):
+        if not isinstance(method_id, str) or not _is_gateway_checkout_supported(method_id) or not requested.startswith(f'{method_id}_'):
             continue
         option_id = requested[len(method_id) + 1 :]
         options = method.get('options') or []
@@ -702,6 +714,7 @@ async def get_purchase_options(
                     ],
                 }
                 for method in configured_methods
+                if _is_gateway_checkout_supported(method.get('id'))
             ]
 
             return {

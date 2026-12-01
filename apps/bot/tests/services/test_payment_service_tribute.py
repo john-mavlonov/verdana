@@ -63,14 +63,15 @@ def test_verify_tribute_webhook_signature(monkeypatch: pytest.MonkeyPatch) -> No
     service = _make_service()
     monkeypatch.setattr(settings, 'TRIBUTE_API_KEY', 'secret', raising=False)
 
-    payload = {'payment': 'ok'}
+    payload = b'{"payment": "ok"}'
     signature = hmac.new(
         b'secret',
-        str(payload).encode(),
+        payload,
         hashlib.sha256,
     ).hexdigest()
 
     assert service.verify_tribute_webhook(payload, signature) is True
+    assert service.verify_tribute_webhook(b'{"payment":"ok"}', signature) is False
     assert service.verify_tribute_webhook(payload, 'invalid') is False
 
 
@@ -78,4 +79,4 @@ def test_verify_tribute_webhook_returns_false_without_key(monkeypatch: pytest.Mo
     service = _make_service()
     monkeypatch.setattr(settings, 'TRIBUTE_API_KEY', '', raising=False)
 
-    assert service.verify_tribute_webhook({}, 'signature') is False
+    assert service.verify_tribute_webhook(b'{}', 'signature') is False

@@ -42,20 +42,20 @@ class TributePaymentMixin:
             logger.error('Ошибка создания Tribute платежа', error=error)
             raise
 
-    def verify_tribute_webhook(self, data: dict[str, object], signature: str) -> bool:
-        """Проверяет подпись запроса, присланного Tribute."""
-        if not settings.TRIBUTE_API_KEY:
+    def verify_tribute_webhook(self, raw_body: bytes | str, signature: str) -> bool:
+        """Проверяет подпись запроса, присланного Tribute по сырому телу HTTP-запроса."""
+        if not settings.TRIBUTE_API_KEY or not signature:
             return False
 
         try:
-            message = str(data).encode()
+            message = raw_body.encode('utf-8') if isinstance(raw_body, str) else raw_body
             expected_signature = hmac.new(
-                settings.TRIBUTE_API_KEY.encode(),
+                settings.TRIBUTE_API_KEY.encode('utf-8'),
                 message,
                 hashlib.sha256,
             ).hexdigest()
 
-            return hmac.compare_digest(signature, expected_signature)
+            return hmac.compare_digest(signature.strip().lower(), expected_signature.lower())
 
         except Exception as error:
             logger.error('Ошибка проверки Tribute webhook', error=error)

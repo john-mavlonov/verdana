@@ -30,8 +30,9 @@ class CryptoBotService:
         url = f'{self.base_url}/api/{endpoint}'
         headers = {'Crypto-Pay-API-Token': self.api_token, 'Content-Type': 'application/json'}
 
+        timeout = aiohttp.ClientTimeout(total=15, connect=5, sock_read=10)
         try:
-            async with aiohttp.ClientSession() as session:
+            async with aiohttp.ClientSession(timeout=timeout) as session:
                 request_kwargs: dict[str, Any] = {'headers': headers}
 
                 if method.upper() == 'GET':
@@ -45,6 +46,14 @@ class CryptoBotService:
                     url,
                     **request_kwargs,
                 ) as response:
+                    if response.content_type != 'application/json':
+                        raw_body = await response.text()
+                        logger.error(
+                            'CryptoBot API non-JSON response',
+                            status=response.status,
+                            body=raw_body[:300],
+                        )
+                        return None
                     response_data = await response.json()
 
                     if response.status == 200 and response_data.get('ok'):

@@ -772,8 +772,13 @@ async def create_topup(
                     detail='Tribute payment method is unavailable',
                 )
 
+            from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
             user_identifier = user.telegram_id or user.id
-            payment_url = f'{settings.TRIBUTE_DONATE_LINK}&user_id={user_identifier}'
+            parts = urlsplit(settings.TRIBUTE_DONATE_LINK)
+            query = dict(parse_qsl(parts.query, keep_blank_values=True))
+            query['user_id'] = str(user_identifier)
+            payment_url = urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment))
             payment_id = f'tribute_{user_identifier}_{request.amount_kopeks}'
 
         elif request.payment_method == 'severpay':
