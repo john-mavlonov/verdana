@@ -45,6 +45,7 @@ export const balanceApi = {
     paymentOption?: string,
     customerEmail?: string,
     paymentPhone?: string,
+    returnTo?: string,
   ): Promise<{
     payment_id: string;
     payment_url: string;
@@ -61,6 +62,7 @@ export const balanceApi = {
       payment_option?: string;
       customer_email?: string;
       payment_phone?: string;
+      return_to?: string;
       language?: string;
     } = {
       amount_kopeks: amountKopeks,
@@ -71,6 +73,9 @@ export const balanceApi = {
       payload.payment_phone = paymentPhone.trim();
     if (paymentOption) {
       payload.payment_option = paymentOption;
+    }
+    if (returnTo) {
+      payload.return_to = returnTo;
     }
     payload.language = i18n.language || 'ru';
     const response = await apiClient.post('/cabinet/balance/topup', payload);
@@ -138,6 +143,15 @@ export const balanceApi = {
   getLatestPayment: async (method: string): Promise<PendingPayment> => {
     const response = await apiClient.get<PendingPayment>(
       `/cabinet/balance/pending-payments/${encodeURIComponent(method)}/latest`,
+    );
+    return response.data;
+  },
+
+  // Get saved server-side return path for cross-browser top-up redirect fallback
+  getTopUpReturnContext: async (method?: string | null): Promise<{ return_to: string | null }> => {
+    const response = await apiClient.get<{ return_to: string | null }>(
+      '/cabinet/balance/topup-return-context',
+      method ? { params: { method } } : undefined,
     );
     return response.data;
   },

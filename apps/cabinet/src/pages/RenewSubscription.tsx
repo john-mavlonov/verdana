@@ -3,7 +3,7 @@ import { isUncertainPurchaseOutcome } from '@/utils/api-error';
 import { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Link, Navigate, useNavigate, useParams } from 'react-router';
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
 import { subscriptionApi } from '../api/subscription';
 import { useTheme } from '../hooks/useTheme';
 import { getGlassColors } from '../utils/glassTheme';
@@ -26,7 +26,10 @@ import {
 
 export default function RenewSubscription() {
   const { subscriptionId } = useParams<{ subscriptionId: string }>();
+  const [searchParams] = useSearchParams();
   const subId = subscriptionId ? Number(subscriptionId) : undefined;
+  const rawInitialPeriodDays = searchParams.get('periodDays');
+  const initialPeriodDays = rawInitialPeriodDays ? Number.parseInt(rawInitialPeriodDays, 10) : NaN;
 
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -71,12 +74,19 @@ export default function RenewSubscription() {
   });
 
   // Отмеченный оператором вариант выбираем сразу, как только приехал список.
-  // Без отметки выбор остаётся за человеком: сами выгоду не выдумываем.
+  // Если пользователь вернулся с пополнения баланса — восстанавливаем его период из URL.
   useEffect(() => {
-    if (selectedPeriod !== null) return;
+    if (selectedPeriod !== null || !options) return;
+    if (Number.isFinite(initialPeriodDays) && initialPeriodDays > 0) {
+      const requested = options.find((opt) => opt.period_days === initialPeriodDays);
+      if (requested) {
+        setSelectedPeriod(requested.period_days);
+        return;
+      }
+    }
     const best = pickBestValue(options);
     if (best) setSelectedPeriod(best.period_days);
-  }, [options, selectedPeriod]);
+  }, [options, selectedPeriod, initialPeriodDays]);
 
   // Load balance
   const { data: purchaseOptions } = useQuery({
@@ -370,7 +380,12 @@ export default function RenewSubscription() {
 
       {/* Insufficient balance prompt */}
       {!(subscription?.is_daily && !subscription.is_trial) && missingAmount && (
-        <InsufficientBalancePrompt missingAmountKopeks={missingAmount} />
+        <InsufficientBalancePrompt
+          missingAmountKopeks={missingAmount}
+          returnTo={
+            selectedPeriod ? `/subscriptions/${subId}/renew?periodDays=${selectedPeriod}` : undefined
+          }
+        />
       )}
 
       {/* Error */}

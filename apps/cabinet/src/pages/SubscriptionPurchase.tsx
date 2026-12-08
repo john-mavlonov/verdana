@@ -41,6 +41,16 @@ export default function SubscriptionPurchase() {
   const [searchParams] = useSearchParams();
   const rawSubscriptionId = searchParams.get('subscriptionId');
   const subscriptionId = rawSubscriptionId ? Number.parseInt(rawSubscriptionId, 10) : undefined;
+  const parsePositiveInt = (value: string | null): number | undefined => {
+    if (!value) return undefined;
+    const parsed = Number.parseInt(value, 10);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+  };
+  const initialTariffId = parsePositiveInt(searchParams.get('tariffId'));
+  const initialPeriodDays = parsePositiveInt(searchParams.get('periodDays'));
+  const initialCustomDays = parsePositiveInt(searchParams.get('customDays'));
+  const initialCustomTrafficGb = parsePositiveInt(searchParams.get('trafficGb'));
+  const initialSelectedDevices = parsePositiveInt(searchParams.get('devices'));
   const { isDark } = useTheme();
   const g = getGlassColors(isDark);
   // Витрина тарифов в двух видах. Обработчики и данные общие, различается
@@ -128,14 +138,28 @@ export default function SubscriptionPurchase() {
   useEffect(() => {
     if (
       didSeedCurrentTariff.current ||
-      subscriptionId === undefined ||
       isLoading ||
       optionsLoading ||
       !multiSubData ||
       !isTariffsMode ||
-      isScopedSwitch ||
-      !subscription
+      isScopedSwitch
     ) {
+      return;
+    }
+
+    // Restore explicitly requested tariff (e.g. returning from balance top-up)
+    if (initialTariffId !== undefined) {
+      const requestedTariff = tariffs.find((tariff) => tariff.id === initialTariffId);
+      if (requestedTariff) {
+        didSeedCurrentTariff.current = true;
+        setSelectedTariff(requestedTariff);
+        setShowTariffPurchase(true);
+        setShouldScrollToPurchase(true);
+        return;
+      }
+    }
+
+    if (subscriptionId === undefined || !subscription) {
       return;
     }
 
@@ -169,6 +193,7 @@ export default function SubscriptionPurchase() {
     purchaseOptions,
     isMultiTariff,
     subscriptionId,
+    initialTariffId,
   ]);
   // (selectedTariffPeriod / customDays / customTrafficGb / useCustomDays /
   //  useCustomTraffic moved into <TariffPurchaseForm>; form remounts with
@@ -412,6 +437,18 @@ export default function SubscriptionPurchase() {
                 tariff={selectedTariff}
                 subscriptionId={subscriptionId}
                 balanceKopeks={purchaseOptions?.balance_kopeks}
+                initialPeriodDays={
+                  selectedTariff.id === initialTariffId ? initialPeriodDays : undefined
+                }
+                initialCustomDays={
+                  selectedTariff.id === initialTariffId ? initialCustomDays : undefined
+                }
+                initialCustomTrafficGb={
+                  selectedTariff.id === initialTariffId ? initialCustomTrafficGb : undefined
+                }
+                initialSelectedDevices={
+                  selectedTariff.id === initialTariffId ? initialSelectedDevices : undefined
+                }
                 scrollIntoViewOnMount={shouldScrollToPurchase}
                 onBack={() => {
                   setShowTariffPurchase(false);

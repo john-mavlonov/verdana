@@ -820,6 +820,7 @@ export interface PendingPayment {
   user_telegram_id?: number;
   user_username?: string | null;
   user_email?: string | null;
+  return_to?: string | null;
 }
 
 export interface ManualCheckResponse {

@@ -313,6 +313,103 @@ async def create_stars_invoice(
         )
 
 
+from urllib.parse import quote
+
+TOPUP_RETURN_TTL_SECONDS = 3600
+_topup_return_fallback: dict[str, str] = {}
+
+
+def _sanitize_return_to(raw: str | None) -> str | None:
+    if not raw or not isinstance(raw, str):
+        return None
+    candidate = raw.strip()
+    if (
+        not candidate
+        or len(candidate) > 512
+        or not candidate.startswith('/')
+        or candidate.startswith('//')
+        or '\\' in candidate
+        or any(ord(ch) < 32 for ch in candidate)
+    ):
+        return None
+    return candidate
+
+
+async def _save_topup_return_to(
+    user_id: int,
+    payment_method: str,
+    return_to: str | None,
+    payment_id: str | None = None,
+) -> None:
+    safe = _sanitize_return_to(return_to)
+    if not safe:
+        return
+    keys = [
+        f'cabinet:topup_return:{user_id}',
+        f'cabinet:topup_return:{user_id}:{payment_method}',
+    ]
+    if payment_id and payment_id != 'pending':
+        keys.append(f'cabinet:topup_return:{user_id}:{payment_method}:{payment_id}')
+    try:
+        from app.utils.redis_client import create_redis
+
+        client = create_redis()
+        try:
+            pipe = client.pipeline(transaction=True)
+            for key in keys:
+                pipe.setex(key, TOPUP_RETURN_TTL_SECONDS, safe)
+            await pipe.execute()
+            return
+        finally:
+            await client.aclose()
+    except Exception:
+        for key in keys:
+            _topup_return_fallback[key] = safe
+
+
+async def _load_topup_return_to(
+    user_id: int,
+    payment_method: str | None = None,
+    payment_id: int | str | None = None,
+) -> str | None:
+    keys: list[str] = []
+    if payment_method and payment_id is not None:
+        keys.append(f'cabinet:topup_return:{user_id}:{payment_method}:{payment_id}')
+    if payment_method:
+        keys.append(f'cabinet:topup_return:{user_id}:{payment_method}')
+    keys.append(f'cabinet:topup_return:{user_id}')
+    try:
+        from app.utils.redis_client import create_redis
+
+        client = create_redis()
+        try:
+            values = await client.mget(keys)
+            for value in values:
+                if value:
+                    text = value.decode('utf-8') if isinstance(value, bytes) else str(value)
+                    safe = _sanitize_return_to(text)
+                    if safe:
+                        return safe
+        finally:
+            await client.aclose()
+    except Exception:
+        pass
+    for key in keys:
+        safe = _sanitize_return_to(_topup_return_fallback.get(key))
+        if safe:
+            return safe
+    return None
+
+
+@router.get('/topup-return-context')
+async def get_topup_return_context(
+    method: str | None = None,
+    user: User = Depends(get_current_cabinet_user),
+):
+    """Return the last saved in-app return path for balance top-up (cross-browser fallback)."""
+    return {'return_to': await _load_topup_return_to(user.id, method)}
+
+
 @router.post('/topup', response_model=TopUpResponse)
 async def create_topup(
     request: TopUpRequest,
@@ -353,7 +450,11 @@ async def create_topup(
     payment_url = None
     payment_id = None
     qr_payload: str | None = None
-    cabinet_return_url = f'{settings.CABINET_URL.rstrip("/")}/balance/top-up/result?method={request.payment_method}'
+    safe_return_to = _sanitize_return_to(request.return_to)
+    return_to_qs = f'&returnTo={quote(safe_return_to, safe="")}' if safe_return_to else ''
+    cabinet_return_url = (
+        f'{settings.CABINET_URL.rstrip("/")}/balance/top-up/result?method={request.payment_method}{return_to_qs}'
+    )
     cabinet_success_url = f'{cabinet_return_url}&status=success'
     cabinet_failed_url = f'{cabinet_return_url}&status=failed'
 
@@ -1285,6 +1386,8 @@ async def create_topup(
             detail='Payment URL not received',
         )
 
+    await _save_topup_return_to(user.id, request.payment_method, safe_return_to, payment_id)
+
     return TopUpResponse(
         payment_id=payment_id or 'pending',
         payment_url=payment_url,
@@ -1777,7 +1880,9 @@ async def get_latest_payment_by_method(
         payment=payment,
     )
 
-    return _record_to_response(record)
+    response = _record_to_response(record)
+    response.return_to = await _load_topup_return_to(user.id, method, payment.id)
+    return response
 
 
 @router.get('/pending-payments/{method}/{payment_id}', response_model=PendingPaymentResponse)
@@ -1811,7 +1916,9 @@ async def get_pending_payment_details(
             detail='Access denied',
         )
 
-    return _record_to_response(record)
+    response = _record_to_response(record)
+    response.return_to = await _load_topup_return_to(user.id, method, payment_id)
+    return response
 
 
 @router.post('/pending-payments/{method}/{payment_id}/check', response_model=ManualCheckResponse)

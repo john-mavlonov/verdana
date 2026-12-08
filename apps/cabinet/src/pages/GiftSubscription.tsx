@@ -316,22 +316,30 @@ function BuyTabContent({
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const [searchParams] = useSearchParams();
+  const rawTariffId = searchParams.get('tariffId');
+  const initialTariffId = rawTariffId ? Number.parseInt(rawTariffId, 10) : NaN;
+  const rawPeriodDays = searchParams.get('periodDays');
+  const initialPeriodDays = rawPeriodDays ? Number.parseInt(rawPeriodDays, 10) : NaN;
+  const didRestoreUrlPeriod = useRef(false);
 
   // Selection state
   const [selectedTariffId, setSelectedTariffId] = useState<number | null>(null);
   const [selectedPeriodDays, setSelectedPeriodDays] = useState<number | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  // Тариф и период выбираются ОДНИМ эффектом: отмеченные оператором выгодными,
-  // иначе первые по счёту. Двумя эффектами это разъезжалось — второй записывал
-  // «прошлый тариф» уже после того, как первый выбрал период, и затирал выбор,
-  // сделанный человеком между этими двумя проходами.
+  // Тариф и период выбираются ОДНИМ эффектом: при возврате с пополнения баланса
+  // восстанавливается выбор из URL, иначе отмеченные оператором или первые по счёту.
   const lastTariffIdRef = useRef<number | null>(null);
   useEffect(() => {
     if (config.tariffs.length === 0) return;
     const tariff = selectedTariffId
       ? config.tariffs.find((t) => t.id === selectedTariffId)
-      : (pickBestValue(config.tariffs) ?? config.tariffs[0]);
+      : (Number.isFinite(initialTariffId)
+          ? config.tariffs.find((t) => t.id === initialTariffId)
+          : undefined) ??
+        pickBestValue(config.tariffs) ??
+        config.tariffs[0];
     if (!tariff) return;
     if (selectedTariffId !== tariff.id) setSelectedTariffId(tariff.id);
     // Период пересчитываем только при смене тарифа: внутри одного тарифа выбор
@@ -339,10 +347,18 @@ function BuyTabContent({
     if (lastTariffIdRef.current === tariff.id) return;
     lastTariffIdRef.current = tariff.id;
     if (tariff.periods.length > 0) {
+      if (!didRestoreUrlPeriod.current && Number.isFinite(initialPeriodDays)) {
+        const requestedPeriod = tariff.periods.find((p) => p.days === initialPeriodDays);
+        if (requestedPeriod) {
+          didRestoreUrlPeriod.current = true;
+          setSelectedPeriodDays(requestedPeriod.days);
+          return;
+        }
+      }
       const period = pickBestValue(tariff.periods) ?? tariff.periods[0];
       setSelectedPeriodDays(period.days);
     }
-  }, [config.tariffs, selectedTariffId]);
+  }, [config.tariffs, selectedTariffId, initialTariffId, initialPeriodDays]);
 
   // Derived data
   const selectedTariff = useMemo(
@@ -517,7 +533,14 @@ function BuyTabContent({
 
       {/* Insufficient balance prompt or Submit button */}
       {insufficientBalance ? (
-        <InsufficientBalancePrompt missingAmountKopeks={missingAmountKopeks} />
+        <InsufficientBalancePrompt
+          missingAmountKopeks={missingAmountKopeks}
+          returnTo={
+            selectedTariffId && selectedPeriodDays
+              ? `/gift?tariffId=${selectedTariffId}&periodDays=${selectedPeriodDays}`
+              : undefined
+          }
+        />
       ) : (
         <button
           type="button"

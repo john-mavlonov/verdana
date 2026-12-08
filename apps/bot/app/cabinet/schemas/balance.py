@@ -82,6 +82,7 @@ class TopUpRequest(BaseModel):
     payment_method: str = Field(..., description='Payment method ID')
     customer_email: EmailStr | None = None
     payment_option: str | None = Field(None, description='Payment option (e.g. Platega method code)')
+    return_to: str | None = Field(default=None, max_length=512, description='Safe in-app return path after top-up')
 
 
 class TopUpResponse(BaseModel):
@@ -134,6 +135,7 @@ class PendingPaymentResponse(BaseModel):
     user_id: int | None = None
     user_telegram_id: int | None = None
     user_username: str | None = None
+    return_to: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
 

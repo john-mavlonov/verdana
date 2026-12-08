@@ -232,23 +232,52 @@ export default function TopUpAmount() {
   >({
     mutationFn: (amountKopeks: number) => {
       if (!method) throw new Error('Method not loaded');
+      const safeReturnTo = getSafeRedirectPath(returnTo);
+      const validReturnTo = returnTo && safeReturnTo !== '/' ? safeReturnTo : undefined;
       if (method.id === 'antilopay') {
-        return balanceApi.createTopUp(
-          amountKopeks,
-          method.id,
-          selectedOption || undefined,
-          customerEmail.trim(),
-        );
+        return validReturnTo
+          ? balanceApi.createTopUp(
+              amountKopeks,
+              method.id,
+              selectedOption || undefined,
+              customerEmail.trim(),
+              undefined,
+              validReturnTo,
+            )
+          : balanceApi.createTopUp(
+              amountKopeks,
+              method.id,
+              selectedOption || undefined,
+              customerEmail.trim(),
+            );
       }
       if (needsPaymentPhone)
-        return balanceApi.createTopUp(
-          amountKopeks,
-          method.id,
-          selectedOption || undefined,
-          undefined,
-          paymentPhone.trim(),
-        );
-      return balanceApi.createTopUp(amountKopeks, method.id, selectedOption || undefined);
+        return validReturnTo
+          ? balanceApi.createTopUp(
+              amountKopeks,
+              method.id,
+              selectedOption || undefined,
+              undefined,
+              paymentPhone.trim(),
+              validReturnTo,
+            )
+          : balanceApi.createTopUp(
+              amountKopeks,
+              method.id,
+              selectedOption || undefined,
+              undefined,
+              paymentPhone.trim(),
+            );
+      return validReturnTo
+        ? balanceApi.createTopUp(
+            amountKopeks,
+            method.id,
+            selectedOption || undefined,
+            undefined,
+            undefined,
+            validReturnTo,
+          )
+        : balanceApi.createTopUp(amountKopeks, method.id, selectedOption || undefined);
     },
     onSuccess: (data) => {
       const redirectUrl = data.payment_url || data.invoice_url;

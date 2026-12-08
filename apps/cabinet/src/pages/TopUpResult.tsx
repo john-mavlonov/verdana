@@ -287,6 +287,20 @@ export default function TopUpResult() {
   // Merge both polling sources
   const effectivePayment = paymentStatus ?? latestPayment;
 
+  const knownReturnTo =
+    searchParams.get('returnTo') ?? pendingInfo?.return_to ?? effectivePayment?.return_to ?? null;
+
+  // Cross-browser fallback when redirect landed without ?returnTo and sessionStorage is empty
+  const { data: serverReturnContext } = useQuery({
+    queryKey: ['topup-return-context', methodFromUrl],
+    queryFn: () => balanceApi.getTopUpReturnContext(methodFromUrl),
+    enabled: !knownReturnTo,
+    retry: false,
+    staleTime: 60_000,
+  });
+
+  const resolvedReturnTo = knownReturnTo ?? serverReturnContext?.return_to ?? null;
+
   const handleRetryPoll = useCallback(() => {
     pollStart.current = Date.now();
     setPollTimedOut(false);
@@ -362,7 +376,7 @@ export default function TopUpResult() {
         {resolvedPaid ? (
           <SuccessState
             amountKopeks={amountKopeks}
-            returnTo={searchParams.get('returnTo') ?? pendingInfo?.return_to ?? null}
+            returnTo={resolvedReturnTo}
           />
         ) : resolvedFailed ? (
           <FailedState amountKopeks={amountKopeks} />

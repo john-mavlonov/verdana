@@ -71,6 +71,11 @@ export interface TariffPurchaseFormProps {
   cispayPurchaseEnabled?: boolean;
   /** @deprecated Direct recurrent checkout is disabled on the subscription purchase page. */
   cispaySubscriptionId?: number;
+  /** Optional initial selection restored from URL after top-up return. */
+  initialPeriodDays?: number;
+  initialCustomDays?: number;
+  initialCustomTrafficGb?: number;
+  initialSelectedDevices?: number;
   scrollIntoViewOnMount?: boolean;
   onBack: () => void;
 }
@@ -79,6 +84,10 @@ export function TariffPurchaseForm({
   tariff,
   subscriptionId,
   balanceKopeks,
+  initialPeriodDays,
+  initialCustomDays,
+  initialCustomTrafficGb,
+  initialSelectedDevices,
   scrollIntoViewOnMount = true,
   onBack,
 }: TariffPurchaseFormProps) {
@@ -112,15 +121,57 @@ export function TariffPurchaseForm({
   // `key={tariff.id}` on the parent's render.
   // Отмеченный оператором период выбран сразу: рамка «Выгодно» и итог внизу
   // должны говорить об одном и том же периоде.
+  const matchedInitialPeriod =
+    initialPeriodDays !== undefined
+      ? (tariff.periods.find((p) => p.days === initialPeriodDays) ?? null)
+      : null;
+  const clampedInitialCustomDays =
+    initialCustomDays !== undefined && tariff.custom_days_enabled && customDayUnitPrice > 0
+      ? Math.max(tariff.min_days ?? 1, Math.min(tariff.max_days ?? 365, initialCustomDays))
+      : null;
+  const clampedInitialCustomTraffic =
+    initialCustomTrafficGb !== undefined &&
+    tariff.custom_traffic_enabled &&
+    (tariff.traffic_price_per_gb_kopeks ?? 0) > 0
+      ? Math.max(
+          tariff.min_traffic_gb ?? 1,
+          Math.min(tariff.max_traffic_gb ?? 1000, initialCustomTrafficGb),
+        )
+      : null;
+
   const [selectedTariffPeriod, setSelectedTariffPeriod] = useState<TariffPeriod | null>(
-    pickBestValue(tariff.periods) || tariff.periods[0] || null,
+    matchedInitialPeriod || pickBestValue(tariff.periods) || tariff.periods[0] || null,
   );
-  const [customDays, setCustomDays] = useState<number>(30);
-  const [customTrafficGb, setCustomTrafficGb] = useState<number>(50);
-  const [useCustomDays, setUseCustomDays] = useState(false);
-  const [useCustomTraffic, setUseCustomTraffic] = useState(false);
-  const [selectedDevices, setSelectedDevices] = useState<number | undefined>();
+  const [customDays, setCustomDays] = useState<number>(clampedInitialCustomDays ?? 30);
+  const [customTrafficGb, setCustomTrafficGb] = useState<number>(
+    clampedInitialCustomTraffic ?? 50,
+  );
+  const [useCustomDays, setUseCustomDays] = useState(clampedInitialCustomDays !== null);
+  const [useCustomTraffic, setUseCustomTraffic] = useState(clampedInitialCustomTraffic !== null);
+  const [selectedDevices, setSelectedDevices] = useState<number | undefined>(
+    initialSelectedDevices,
+  );
   const [deviceInputValid, setDeviceInputValid] = useState(true);
+
+  const buildTopUpReturnTo = () => {
+    const params = new URLSearchParams();
+    if (subscriptionId !== undefined) params.set('subscriptionId', String(subscriptionId));
+    params.set('tariffId', String(tariff.id));
+    if (!isDaily) {
+      if (useCustomDays) {
+        params.set('customDays', String(customDays));
+      } else if (selectedTariffPeriod?.days) {
+        params.set('periodDays', String(selectedTariffPeriod.days));
+      }
+    }
+    if (useCustomTraffic && tariff.custom_traffic_enabled) {
+      params.set('trafficGb', String(customTrafficGb));
+    }
+    if (selectedDevices !== undefined) {
+      params.set('devices', String(selectedDevices));
+    }
+    return `/subscription/purchase?${params.toString()}`;
+  };
 
   const quoteUserId = useAuthStore((state) => state.user?.id);
   const isDaily = Boolean(tariff.is_daily || tariff.daily_price_kopeks);
@@ -487,7 +538,10 @@ export function TariffPurchaseForm({
                 )}
 
                 {!hasEnoughBalance ? (
-                  <InsufficientBalancePrompt missingAmountKopeks={missingKopeks} />
+                  <InsufficientBalancePrompt
+                    missingAmountKopeks={missingKopeks}
+                    returnTo={buildTopUpReturnTo()}
+                  />
                 ) : (
                   <button
                     onClick={() => purchaseMutation.mutate()}
@@ -521,6 +575,7 @@ export function TariffPurchaseForm({
                         serverInsufficient.missingAmount ||
                         Math.max(0, dailyPrice - (effectiveBalance ?? 0))
                       }
+                      returnTo={buildTopUpReturnTo()}
                       compact
                     />
                   </div>
@@ -1030,7 +1085,10 @@ export function TariffPurchaseForm({
                           )}
 
                           {!hasEnoughBalance ? (
-                            <InsufficientBalancePrompt missingAmountKopeks={missingKopeks} />
+                            <InsufficientBalancePrompt
+                              missingAmountKopeks={missingKopeks}
+                              returnTo={buildTopUpReturnTo()}
+                            />
                           ) : (
                             <button
                               onClick={() => purchaseMutation.mutate()}
@@ -1061,6 +1119,7 @@ export function TariffPurchaseForm({
                             <div className="mt-3">
                               <InsufficientBalancePrompt
                                 missingAmountKopeks={serverInsufficient.missingAmount || 0}
+                                returnTo={buildTopUpReturnTo()}
                                 compact
                               />
                             </div>
