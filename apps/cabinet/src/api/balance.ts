@@ -147,11 +147,14 @@ export const balanceApi = {
     return response.data;
   },
 
-  // Get saved server-side return path for cross-browser top-up redirect fallback
-  getTopUpReturnContext: async (method?: string | null): Promise<{ return_to: string | null }> => {
+  // Get saved server-side return path bound to a specific payment
+  getTopUpReturnContext: async (
+    method: string,
+    paymentId: string,
+  ): Promise<{ return_to: string | null }> => {
     const response = await apiClient.get<{ return_to: string | null }>(
       '/cabinet/balance/topup-return-context',
-      method ? { params: { method } } : undefined,
+      { params: { method, payment_id: paymentId } },
     );
     return response.data;
   },

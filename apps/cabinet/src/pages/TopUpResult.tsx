@@ -287,14 +287,32 @@ export default function TopUpResult() {
   // Merge both polling sources
   const effectivePayment = paymentStatus ?? latestPayment;
 
-  const knownReturnTo =
-    searchParams.get('returnTo') ?? pendingInfo?.return_to ?? effectivePayment?.return_to ?? null;
+  const paymentIdFromUrl = searchParams.get('paymentId') || searchParams.get('payment_id') || null;
+  const effectiveMethod = methodFromUrl ?? effectivePayment?.method ?? pendingInfo?.method_id ?? null;
+  const effectivePaymentId =
+    paymentIdFromUrl ??
+    (effectivePayment?.id != null ? String(effectivePayment.id) : null) ??
+    pendingInfo?.payment_id ??
+    null;
 
-  // Cross-browser fallback when redirect landed without ?returnTo and sessionStorage is empty
+  // Only trust sessionStorage return_to if it belongs to this exact payment.
+  const pendingMatchesCurrentPayment = Boolean(
+    pendingInfo &&
+      (!effectiveMethod || pendingInfo.method_id === effectiveMethod) &&
+      (!effectivePaymentId || pendingInfo.payment_id === effectivePaymentId),
+  );
+
+  const knownReturnTo =
+    searchParams.get('returnTo') ??
+    effectivePayment?.return_to ??
+    (pendingMatchesCurrentPayment ? pendingInfo?.return_to : null) ??
+    null;
+
+  // Cross-browser fallback bound strictly to (method, payment_id)
   const { data: serverReturnContext } = useQuery({
-    queryKey: ['topup-return-context', methodFromUrl],
-    queryFn: () => balanceApi.getTopUpReturnContext(methodFromUrl),
-    enabled: !knownReturnTo,
+    queryKey: ['topup-return-context', effectiveMethod, effectivePaymentId],
+    queryFn: () => balanceApi.getTopUpReturnContext(effectiveMethod!, effectivePaymentId!),
+    enabled: !knownReturnTo && Boolean(effectiveMethod && effectivePaymentId),
     retry: false,
     staleTime: 60_000,
   });

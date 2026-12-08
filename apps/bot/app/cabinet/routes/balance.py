@@ -342,29 +342,20 @@ async def _save_topup_return_to(
     payment_id: str | None = None,
 ) -> None:
     safe = _sanitize_return_to(return_to)
-    if not safe:
+    if not safe or not payment_id or payment_id == 'pending':
         return
-    keys = [
-        f'cabinet:topup_return:{user_id}',
-        f'cabinet:topup_return:{user_id}:{payment_method}',
-    ]
-    if payment_id and payment_id != 'pending':
-        keys.append(f'cabinet:topup_return:{user_id}:{payment_method}:{payment_id}')
+    key = f'cabinet:topup_return:{user_id}:{payment_method}:{payment_id}'
     try:
         from app.utils.redis_client import create_redis
 
         client = create_redis()
         try:
-            pipe = client.pipeline(transaction=True)
-            for key in keys:
-                pipe.setex(key, TOPUP_RETURN_TTL_SECONDS, safe)
-            await pipe.execute()
+            await client.setex(key, TOPUP_RETURN_TTL_SECONDS, safe)
             return
         finally:
             await client.aclose()
     except Exception:
-        for key in keys:
-            _topup_return_fallback[key] = safe
+        _topup_return_fallback[key] = safe
 
 
 async def _load_topup_return_to(
@@ -372,42 +363,35 @@ async def _load_topup_return_to(
     payment_method: str | None = None,
     payment_id: int | str | None = None,
 ) -> str | None:
-    keys: list[str] = []
-    if payment_method and payment_id is not None:
-        keys.append(f'cabinet:topup_return:{user_id}:{payment_method}:{payment_id}')
-    if payment_method:
-        keys.append(f'cabinet:topup_return:{user_id}:{payment_method}')
-    keys.append(f'cabinet:topup_return:{user_id}')
+    if not payment_method or payment_id is None or str(payment_id) == 'pending':
+        return None
+    key = f'cabinet:topup_return:{user_id}:{payment_method}:{payment_id}'
     try:
         from app.utils.redis_client import create_redis
 
         client = create_redis()
         try:
-            values = await client.mget(keys)
-            for value in values:
-                if value:
-                    text = value.decode('utf-8') if isinstance(value, bytes) else str(value)
-                    safe = _sanitize_return_to(text)
-                    if safe:
-                        return safe
+            value = await client.get(key)
+            if value:
+                text = value.decode('utf-8') if isinstance(value, bytes) else str(value)
+                safe = _sanitize_return_to(text)
+                if safe:
+                    return safe
         finally:
             await client.aclose()
     except Exception:
         pass
-    for key in keys:
-        safe = _sanitize_return_to(_topup_return_fallback.get(key))
-        if safe:
-            return safe
-    return None
+    return _sanitize_return_to(_topup_return_fallback.get(key))
 
 
 @router.get('/topup-return-context')
 async def get_topup_return_context(
-    method: str | None = None,
+    method: str,
+    payment_id: str,
     user: User = Depends(get_current_cabinet_user),
 ):
-    """Return the last saved in-app return path for balance top-up (cross-browser fallback)."""
-    return {'return_to': await _load_topup_return_to(user.id, method)}
+    """Return the saved in-app return path bound to a specific top-up payment."""
+    return {'return_to': await _load_topup_return_to(user.id, method, payment_id)}
 
 
 @router.post('/topup', response_model=TopUpResponse)
