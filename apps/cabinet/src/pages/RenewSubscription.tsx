@@ -191,8 +191,14 @@ export default function RenewSubscription() {
     );
   }
 
-  const insufficientMatch = error?.match(/^insufficient:(\\d+)$/);
-  const missingAmount = insufficientMatch ? Number(insufficientMatch[1]) : null;
+  const insufficientMatch = error?.match(/^insufficient:(\d+)$/);
+  const serverMissingAmount = insufficientMatch ? Number(insufficientMatch[1]) : null;
+  const selectedOption = options?.find((option) => option.period_days === selectedPeriod) ?? null;
+  const proactiveMissingAmount =
+    selectedOption && purchaseOptions !== undefined && selectedOption.price_kopeks > balanceKopeks
+      ? selectedOption.price_kopeks - balanceKopeks
+      : null;
+  const missingAmount = proactiveMissingAmount ?? serverMissingAmount;
 
   return (
     <div className="space-y-5">
@@ -363,17 +369,19 @@ export default function RenewSubscription() {
       )}
 
       {/* Insufficient balance prompt */}
-      {missingAmount && <InsufficientBalancePrompt missingAmountKopeks={missingAmount} compact />}
+      {!(subscription?.is_daily && !subscription.is_trial) && missingAmount && (
+        <InsufficientBalancePrompt missingAmountKopeks={missingAmount} />
+      )}
 
       {/* Error */}
-      {error && !missingAmount && (
+      {error && !serverMissingAmount && (
         <div className="rounded-xl bg-error-400/10 p-3 text-center text-sm text-error-400">
           {error}
         </div>
       )}
 
       {/* Renew button */}
-      {!(subscription?.is_daily && !subscription.is_trial) && selectedPeriod && (
+      {!(subscription?.is_daily && !subscription.is_trial) && selectedPeriod && !missingAmount && (
         <button
           onClick={() => handleRenew(selectedPeriod)}
           disabled={renewMutation.isPending}

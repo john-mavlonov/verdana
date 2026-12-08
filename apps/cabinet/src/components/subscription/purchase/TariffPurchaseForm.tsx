@@ -1,14 +1,8 @@
-import { PayHotPurchaseButton } from './PayHotPurchaseButton';
-import { CisPayPurchaseButton } from './CisPayPurchaseButton';
-import PaymentPhoneInput, {
-  isValidPaymentPhone,
-  requiresPaymentPhone,
-} from '@/components/PaymentPhoneInput';
 import { tariffTrafficLabel } from '../../../utils/tariffTrafficLabel';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
-import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '../../../store/auth';
 import { Skeleton, SkeletonGroup } from '@/components/ui/skeleton';
 import { TariffDeviceSelector } from './TariffDeviceSelector';
@@ -18,15 +12,11 @@ import { useCurrency } from '../../../hooks/useCurrency';
 import { usePromoDiscount } from '../../../hooks/usePromoDiscount';
 import { dailyPriceQuote } from './dailyPrice';
 import { customDaysPrice } from './customDaysPrice';
-import { usePlatform } from '../../../platform';
-import { openPaymentUrl } from '../../../utils/openPaymentUrl';
 import { getMonthlyPriceKopeks } from '../../../utils/pricing';
 import { localizedPeriodLabel } from '../../../utils/periodLabel';
 import { pickBestValue } from '../../../utils/bestValue';
 import InsufficientBalancePrompt from '../../InsufficientBalancePrompt';
 import type { Tariff, TariffGatewayPaymentMethod, TariffPeriod } from '../../../types';
-import PaymentMethodIcon from '@/components/PaymentMethodIcon';
-import PaymentMethodImage from '@/components/PaymentMethodImage';
 import { BestValueBadge, bestValueFrame } from '../BestValueBadge';
 
 // ──────────────────────────────────────────────────────────────────
@@ -59,131 +49,27 @@ function PurchasePrice({ loading, children }: { loading: boolean; children: stri
   );
 }
 
-function TariffPaymentSelection({
-  methods,
-  mode,
-  balanceLabel,
-  selectedMethod,
-  selectedOption,
-  paymentPhone,
-  onModeChange,
-  onMethodChange,
-  onOptionChange,
-  onPhoneChange,
-}: {
-  methods: TariffGatewayPaymentMethod[];
-  mode: 'balance' | 'gateway';
-  balanceLabel: string;
-  selectedMethod: string | null;
-  selectedOption: string | null;
-  paymentPhone: string;
-  onModeChange: (mode: 'balance' | 'gateway') => void;
-  onMethodChange: (method: TariffGatewayPaymentMethod) => void;
-  onOptionChange: (option: string) => void;
-  onPhoneChange: (phone: string) => void;
-}) {
-  const { t } = useTranslation();
-  const selected = methods.find((method) => method.method_id === selectedMethod);
-  const needsPhone =
-    mode === 'gateway' && requiresPaymentPhone(selectedMethod, selectedOption);
-
-  if (methods.length === 0) return null;
-
-  return (
-    <div className="space-y-3">
-      <div role="group" aria-label={t('gift.paymentMode', 'Способ оплаты')} className="flex rounded-xl bg-dark-900/60 p-1">
-        <button
-          type="button"
-          onClick={() => onModeChange('balance')}
-          aria-pressed={mode === 'balance'}
-          className={`flex-1 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${mode === 'balance' ? 'bg-dark-700 text-dark-50' : 'text-dark-400 hover:text-dark-200'}`}
-        >
-          {balanceLabel}
-        </button>
-        <button
-          type="button"
-          onClick={() => onModeChange('gateway')}
-          aria-pressed={mode === 'gateway'}
-          className={`flex-1 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${mode === 'gateway' ? 'bg-dark-700 text-dark-50' : 'text-dark-400 hover:text-dark-200'}`}
-        >
-          {t('gift.viaGateway', 'Через платёжную систему')}
-        </button>
-      </div>
-
-      {mode === 'gateway' && (
-        <div className="space-y-2" role="group" aria-label={t('subscription.paymentMethod')}>
-          {methods.map((method) => {
-            const isSelected = method.method_id === selectedMethod;
-            return (
-              <button
-                key={method.method_id}
-                type="button"
-                aria-pressed={isSelected}
-                onClick={() => onMethodChange(method)}
-                className={`flex w-full items-center gap-3 rounded-xl border p-3 text-start transition-colors ${isSelected ? 'border-accent-500/50 bg-accent-500/5' : 'border-dark-700/50 bg-dark-900/40 hover:border-dark-600'}`}
-              >
-                <span className={`flex size-5 shrink-0 items-center justify-center rounded-full border-2 ${isSelected ? 'border-accent-500' : 'border-dark-500'}`}>
-                  {isSelected && <span className="size-2.5 rounded-full bg-accent-500" />}
-                </span>
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-dark-800/70">
-                  {method.icon_url ? (
-                    <PaymentMethodImage
-                      src={method.icon_url}
-                      color={method.icon_color}
-                      className="size-6"
-                    />
-                  ) : (
-                    <PaymentMethodIcon method={method.method_id} className="size-6" />
-                  )}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-medium text-dark-100">{method.display_name}</span>
-                  {method.description && (
-                    <span className="mt-0.5 block text-xs text-dark-400">{method.description}</span>
-                  )}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {mode === 'gateway' && selected?.sub_options.length ? (
-        <div role="group" aria-label={t('subscription.paymentMethod')} className="flex flex-wrap gap-2">
-          {selected.sub_options.map((option) => (
-            <button
-              key={option.id}
-              type="button"
-              aria-pressed={selectedOption === option.id}
-              onClick={() => onOptionChange(option.id)}
-              className={`rounded-lg px-3 py-2 text-sm font-medium transition-colors ${selectedOption === option.id ? 'bg-accent-500 text-on-accent' : 'bg-dark-800 text-dark-300 hover:bg-dark-700'}`}
-            >
-              {option.name}
-            </button>
-          ))}
-        </div>
-      ) : null}
-
-      {needsPhone && <PaymentPhoneInput value={paymentPhone} onChange={onPhoneChange} />}
-    </div>
-  );
-}
-
 export interface TariffPurchaseFormProps {
   tariff: Tariff;
   subscriptionId: number | undefined;
   balanceKopeks: number | undefined;
+  /** @deprecated Direct gateway checkout is disabled in cabinet; kept optional for compatibility. */
   gatewayPaymentMethods?: TariffGatewayPaymentMethod[];
-  /** СБП-оформление (Platega recurrent) доступно — показать вторую CTA. */
+  /** @deprecated Direct recurrent checkout is disabled on the subscription purchase page. */
   sbpPurchaseEnabled?: boolean;
-  /** Оформление привязкой Lava доступно — показать вторую CTA. */
+  /** @deprecated Direct recurrent checkout is disabled on the subscription purchase page. */
   lavaPurchaseEnabled?: boolean;
-  /** Оформление привязкой Cashera доступно — показать вторую CTA. */
+  /** @deprecated Direct recurrent checkout is disabled on the subscription purchase page. */
   casheraPurchaseEnabled?: boolean;
+  /** @deprecated Direct recurrent checkout is disabled on the subscription purchase page. */
   payhotPurchaseEnabled?: boolean;
+  /** @deprecated Direct recurrent checkout is disabled on the subscription purchase page. */
   payhotMethods?: ('card' | 'sbp')[];
+  /** @deprecated Direct recurrent checkout is disabled on the subscription purchase page. */
   payhotSubscriptionId?: number;
+  /** @deprecated Direct recurrent checkout is disabled on the subscription purchase page. */
   cispayPurchaseEnabled?: boolean;
+  /** @deprecated Direct recurrent checkout is disabled on the subscription purchase page. */
   cispaySubscriptionId?: number;
   scrollIntoViewOnMount?: boolean;
   onBack: () => void;
@@ -193,15 +79,6 @@ export function TariffPurchaseForm({
   tariff,
   subscriptionId,
   balanceKopeks,
-  gatewayPaymentMethods = [],
-  sbpPurchaseEnabled = false,
-  lavaPurchaseEnabled = false,
-  casheraPurchaseEnabled = false,
-  payhotPurchaseEnabled = false,
-  payhotMethods = [],
-  payhotSubscriptionId = subscriptionId,
-  cispayPurchaseEnabled = false,
-  cispaySubscriptionId = subscriptionId,
   scrollIntoViewOnMount = true,
   onBack,
 }: TariffPurchaseFormProps) {
@@ -214,7 +91,6 @@ export function TariffPurchaseForm({
   const dailyQuote = dailyPriceQuote(tariff, applyPromoDiscount);
   const customDayUnitPrice =
     tariff.custom_days_pricing?.price_per_day_kopeks ?? tariff.price_per_day_kopeks ?? 0;
-  const { openLink, platform } = usePlatform();
   const ref = useRef<HTMLDivElement>(null);
   const checkoutAttempt = useRef<{
     signature: string;
@@ -228,10 +104,9 @@ export function TariffPurchaseForm({
     kopeks === 0
       ? t('subscription.free', 'Бесплатно')
       : `${formatAmount(kopeks / 100)}\u00A0${currencySymbol}`;
-  const balanceMethodLabel =
-    balanceKopeks === undefined
-      ? t('gift.fromBalance', 'С баланса')
-      : `${t('gift.fromBalance', 'С баланса')} (${formatPrice(balanceKopeks)})`;
+
+  const formatBalance = (kopeks: number) =>
+    `${formatAmount(kopeks / 100)}\u00A0${currencySymbol}`;
 
   // Form-internal state — seeded from the tariff prop. Resets via
   // `key={tariff.id}` on the parent's render.
@@ -246,48 +121,6 @@ export function TariffPurchaseForm({
   const [useCustomTraffic, setUseCustomTraffic] = useState(false);
   const [selectedDevices, setSelectedDevices] = useState<number | undefined>();
   const [deviceInputValid, setDeviceInputValid] = useState(true);
-  const [paymentMode, setPaymentMode] = useState<'balance' | 'gateway'>('balance');
-  const [selectedGatewayMethod, setSelectedGatewayMethod] = useState<string | null>(
-    gatewayPaymentMethods[0]?.method_id ?? null,
-  );
-  const [selectedGatewayOption, setSelectedGatewayOption] = useState<string | null>(
-    gatewayPaymentMethods[0]?.sub_options[0]?.id ?? null,
-  );
-  const [paymentPhone, setPaymentPhone] = useState('');
-  const selectedGatewayMethodData = gatewayPaymentMethods.find(
-    (method) => method.method_id === selectedGatewayMethod,
-  );
-  const needsGatewayPhone =
-    paymentMode === 'gateway' &&
-    requiresPaymentPhone(selectedGatewayMethod, selectedGatewayOption);
-  const selectedGatewayPaymentMethod = selectedGatewayMethod
-    ? selectedGatewayMethodData?.sub_options.some((option) => option.id === selectedGatewayOption)
-      ? `${selectedGatewayMethod}_${selectedGatewayOption}`
-      : selectedGatewayMethod
-    : null;
-
-  useEffect(() => {
-    if (gatewayPaymentMethods.length === 0) {
-      setPaymentMode('balance');
-      setSelectedGatewayMethod(null);
-      setSelectedGatewayOption(null);
-      return;
-    }
-    const method = gatewayPaymentMethods.find((item) => item.method_id === selectedGatewayMethod);
-    if (!method) {
-      const firstMethod = gatewayPaymentMethods[0];
-      setSelectedGatewayMethod(firstMethod.method_id);
-      setSelectedGatewayOption(firstMethod.sub_options[0]?.id ?? null);
-      return;
-    }
-    if (!method.sub_options.some((option) => option.id === selectedGatewayOption)) {
-      setSelectedGatewayOption(method.sub_options[0]?.id ?? null);
-    }
-  }, [gatewayPaymentMethods, selectedGatewayMethod, selectedGatewayOption]);
-
-  useEffect(() => {
-    setPaymentPhone('');
-  }, [paymentMode, selectedGatewayMethod, selectedGatewayOption]);
 
   const quoteUserId = useAuthStore((state) => state.user?.id);
   const isDaily = Boolean(tariff.is_daily || tariff.daily_price_kopeks);
@@ -344,44 +177,19 @@ export function TariffPurchaseForm({
   const dailyPriceChanges =
     deviceQuote?.next_daily_charge_kopeks != null &&
     deviceQuote.next_daily_charge_kopeks !== deviceQuote.total_kopeks;
-  const gatewayAmountKopeks = deviceQuote?.total_kopeks;
-  const gatewayAmountWithinLimits =
-    gatewayAmountKopeks === undefined ||
-    (gatewayAmountKopeks > 0 &&
-      (selectedGatewayMethodData?.min_amount_kopeks == null ||
-        gatewayAmountKopeks >= selectedGatewayMethodData.min_amount_kopeks) &&
-      (selectedGatewayMethodData?.max_amount_kopeks == null ||
-        gatewayAmountKopeks <= selectedGatewayMethodData.max_amount_kopeks));
-  const paymentReady =
-    paymentMode === 'balance' ||
-    (devicePreviewEnabled &&
-      Boolean(selectedGatewayPaymentMethod) &&
-      gatewayAmountWithinLimits &&
-      (!needsGatewayPhone || isValidPaymentPhone(paymentPhone)));
-  const gatewayPayment =
-    paymentMode === 'gateway' && selectedGatewayPaymentMethod
-      ? {
-          payment_mode: 'gateway' as const,
-          payment_method: selectedGatewayPaymentMethod,
-          ...(needsGatewayPhone ? { payment_phone: paymentPhone.trim() } : {}),
-        }
-      : undefined;
   const retrySignature = JSON.stringify([
     tariff.id,
     quoteDays,
     quoteTraffic,
     subscriptionId,
     selectedDevices,
-    paymentMode,
-    selectedGatewayPaymentMethod,
-    needsGatewayPhone ? paymentPhone : undefined,
   ]);
   const retryUncertainCheckout = uncertainCheckout && checkoutAttempt.current?.signature === retrySignature;
 
   const purchaseMutation = useMutation({
     mutationFn: async () => {
       checkoutRequestSent.current = false;
-      if (retryUncertainCheckout && checkoutAttempt.current && deviceInputValid && paymentReady) {
+      if (retryUncertainCheckout && checkoutAttempt.current && deviceInputValid) {
         checkoutRequestSent.current = true;
         return subscriptionApi.purchaseTariff(
           tariff.id,
@@ -390,10 +198,8 @@ export function TariffPurchaseForm({
           subscriptionId,
           checkoutAttempt.current.id,
           checkoutAttempt.current.devices,
-          gatewayPayment,
         );
       }
-      if (!paymentReady) throw new Error(t('subscription.gateway.selectPaymentMethod'));
       if (quoteBlocked || !deviceInputValid)
         throw new Error(t('subscription.purchaseDevices.waitForPrice'));
       if (deviceQuote && Date.parse(deviceQuote.expires_at) <= Date.now()) {
@@ -421,9 +227,6 @@ export function TariffPurchaseForm({
           days,
           trafficGb,
           subscriptionId,
-          undefined,
-          undefined,
-          gatewayPayment,
         );
       }
       const signature = JSON.stringify([
@@ -432,9 +235,6 @@ export function TariffPurchaseForm({
         trafficGb,
         subscriptionId,
         selectedDevices,
-        paymentMode,
-        selectedGatewayPaymentMethod,
-        needsGatewayPhone ? paymentPhone : undefined,
       ]);
       if (checkoutAttempt.current?.signature !== signature) {
         // A retry keeps its identity even if the balance or quote was refreshed.
@@ -459,15 +259,11 @@ export function TariffPurchaseForm({
         subscriptionId,
         checkoutAttempt.current.id,
         checkoutAttempt.current.devices,
-        gatewayPayment,
       );
     },
     onError: (error) => {
       const status = (error as { response?: { status?: number } }).response?.status;
-      // Only balance debits can leave an uncertain committed purchase on 5xx.
-      // Gateway 502 errors roll back before redirect and require a fresh quote/checkout.
       const keepUncertain =
-        paymentMode === 'balance' &&
         checkoutRequestSent.current &&
         (status === undefined || status >= 500);
       setUncertainCheckout(keepUncertain);
@@ -475,290 +271,15 @@ export function TariffPurchaseForm({
         deviceQuoteQuery.refetch();
       }
     },
-    onSuccess: (data) => {
+    onSuccess: () => {
       setUncertainCheckout(false);
       queryClient.invalidateQueries({ queryKey: ['subscription'] });
       queryClient.invalidateQueries({ queryKey: ['purchase-options'] });
       queryClient.invalidateQueries({ queryKey: ['subscriptions-list'] });
-      if (data.payment_url) {
-        openPaymentUrl(data.payment_url, platform, openLink);
-        return;
-      }
+      queryClient.invalidateQueries({ queryKey: ['balance'] });
       navigate('/subscriptions', { replace: true });
     },
   });
-
-  const recurrentSelectionEnabled =
-    devicePreviewEnabled &&
-    Boolean(deviceQuote?.device_selection.selectable || deviceQuote?.recurrent_checkout_pending) &&
-    deviceQuote?.purchase_kind !== 'trial_conversion';
-  const recurrentDeviceLimit = selectedDevices ?? deviceQuote?.device_selection.effective_limit;
-  const recurrentProviders = ['platega', 'lava', 'cashera'] as const;
-  const recurrentQuotes = useQueries({
-    queries: recurrentProviders.map((provider, index) => ({
-      queryKey: [
-        'tariff-recurrent-quote',
-        quoteUserId,
-        provider,
-        tariff.id,
-        subscriptionId,
-        recurrentDeviceLimit,
-      ],
-      queryFn: () =>
-        subscriptionApi.previewRecurrentPurchase(
-          provider,
-          tariff.id,
-          subscriptionId,
-          recurrentDeviceLimit,
-        ),
-      enabled:
-        recurrentSelectionEnabled &&
-        !quoteBlocked &&
-        [sbpPurchaseEnabled, lavaPurchaseEnabled, casheraPurchaseEnabled][index],
-      retry: false,
-      staleTime: 0,
-      gcTime: 0,
-    })),
-  });
-  const recurrentAttempts = useRef<
-    Record<
-      number,
-      {
-        signature: string;
-        amount_kopeks: number;
-        charge_days: number;
-        selection: { selected_device_limit: number; quote_id: string; checkout_id: string };
-      }
-    >
-  >({});
-  const uncertainRecurrent = useRef<Record<number, boolean>>({});
-  const recurrentSignature = JSON.stringify([tariff.id, subscriptionId, recurrentDeviceLimit]);
-  const canRetryRecurrent = (index: number) =>
-    deviceInputValid &&
-    uncertainRecurrent.current[index] &&
-    recurrentAttempts.current[index]?.signature === recurrentSignature;
-  const recurrentError = (index: number, error: unknown) => {
-    const status = (error as { response?: { status?: number } }).response?.status;
-    uncertainRecurrent.current[index] = status === undefined || status >= 500;
-    if (!uncertainRecurrent.current[index]) {
-      delete recurrentAttempts.current[index];
-      recurrentQuotes[index].refetch();
-    }
-  };
-  const recurrentBlocked = (index: number) =>
-    !canRetryRecurrent(index) &&
-    ((devicePreviewEnabled && quoteBlocked) ||
-      (recurrentSelectionEnabled &&
-        (quoteBlocked ||
-          !deviceInputValid ||
-          recurrentQuotes[index].isFetching ||
-          !recurrentQuotes[index].data ||
-          recurrentQuotes[index].isError)));
-  const recurrentSelection = async (index: number) => {
-    if (canRetryRecurrent(index) && deviceInputValid)
-      return recurrentAttempts.current[index].selection;
-    if (!recurrentSelectionEnabled) return undefined;
-    if (recurrentBlocked(index)) throw new Error(t('subscription.purchaseDevices.waitForPrice'));
-    const quote = recurrentQuotes[index].data;
-    if (!quote) throw new Error(t('subscription.purchaseDevices.waitForPrice'));
-    if (Date.parse(quote.expires_at) <= Date.now()) {
-      await recurrentQuotes[index].refetch();
-      throw new Error(t('subscription.purchaseDevices.reviewPrice'));
-    }
-    const signature = recurrentSignature;
-    if (recurrentAttempts.current[index]?.signature !== signature)
-      recurrentAttempts.current[index] = {
-        signature,
-        amount_kopeks: quote.amount_kopeks,
-        charge_days: quote.charge_days,
-        selection: {
-          selected_device_limit: quote.selected_device_limit,
-          quote_id: quote.quote_id,
-          checkout_id: quote.checkout_id ?? crypto.randomUUID(),
-        },
-      };
-    return recurrentAttempts.current[index].selection;
-  };
-  const recurrentPrice = (index: number) =>
-    recurrentSelectionEnabled && (
-      <div
-        className="mt-1.5 flex min-h-10 items-center justify-center text-center text-xs text-dark-400"
-        aria-live="polite"
-      >
-        {canRetryRecurrent(index) ? (
-          t('subscription.purchaseDevices.recurringPrice', {
-            price: formatPrice(recurrentAttempts.current[index].amount_kopeks),
-            days: recurrentAttempts.current[index].charge_days,
-          })
-        ) : recurrentQuotes[index].isError ? (
-          <button className="btn-ghost" onClick={() => recurrentQuotes[index].refetch()}>
-            {t('subscription.purchaseDevices.priceUnavailable')} · {t('common.retry')}
-          </button>
-        ) : recurrentBlocked(index) ? (
-          t('subscription.purchaseDevices.waitForPrice')
-        ) : (
-          t('subscription.purchaseDevices.recurringPrice', {
-            price: formatPrice(recurrentQuotes[index].data?.amount_kopeks ?? 0),
-            days: recurrentQuotes[index].data?.charge_days,
-          })
-        )}
-      </div>
-    );
-
-  // СБП-оформление: первое списание = подтверждение привязки в банке; период
-  // на форме не участвует — списания идут по каденс-правилу тарифа.
-  const sbpPurchaseMutation = useMutation({
-    mutationFn: async () => {
-      const selection = await recurrentSelection(0);
-      return selection
-        ? subscriptionApi.purchaseWithSbpRecurring(tariff.id, subscriptionId, selection)
-        : subscriptionApi.purchaseWithSbpRecurring(tariff.id, subscriptionId);
-    },
-    onError: (error) => recurrentError(0, error),
-    onSuccess: (data) => {
-      if (data.redirect_url) {
-        openPaymentUrl(data.redirect_url, platform, openLink);
-      }
-      queryClient.invalidateQueries({ queryKey: ['subscription'] });
-      queryClient.invalidateQueries({ queryKey: ['purchase-options'] });
-      queryClient.invalidateQueries({ queryKey: ['subscriptions-list'] });
-      queryClient.invalidateQueries({ queryKey: ['sbp-recurring', data.subscription_id] });
-      navigate('/subscriptions', { replace: true });
-    },
-  });
-
-  const sbpPurchaseButton = sbpPurchaseEnabled &&
-    deviceQuote?.purchase_kind !== 'trial_conversion' && (
-      <>
-        <button
-          onClick={() => sbpPurchaseMutation.mutate()}
-          disabled={
-            sbpPurchaseMutation.isPending || purchaseMutation.isPending || recurrentBlocked(0)
-          }
-          className="mt-2 w-full rounded-xl border border-accent-500/40 bg-accent-500/10 py-3 text-sm font-medium text-accent-400 transition-colors hover:bg-accent-500/20 disabled:opacity-50"
-        >
-          {sbpPurchaseMutation.isPending ? (
-            <span className="flex items-center justify-center gap-2">
-              <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
-              {t('common.loading')}
-            </span>
-          ) : (
-            t('subscription.sbpRecurring.purchaseButton')
-          )}
-        </button>
-        <div className="mt-1.5 text-center text-[11px] text-dark-500">
-          {t('subscription.sbpRecurring.purchaseHint')}
-          {recurrentPrice(0)}
-        </div>
-        {sbpPurchaseMutation.isError && (
-          <div className="mt-2 text-center text-sm text-error-400">
-            {getErrorMessage(sbpPurchaseMutation.error)}
-          </div>
-        )}
-      </>
-    );
-
-  const lavaPurchaseMutation = useMutation({
-    mutationFn: async () => {
-      const selection = await recurrentSelection(1);
-      return selection
-        ? subscriptionApi.purchaseWithLavaRecurring(tariff.id, subscriptionId, selection)
-        : subscriptionApi.purchaseWithLavaRecurring(tariff.id, subscriptionId);
-    },
-    onError: (error) => recurrentError(1, error),
-    onSuccess: (data) => {
-      if (data.redirect_url) {
-        openPaymentUrl(data.redirect_url, platform, openLink);
-      }
-      queryClient.invalidateQueries({ queryKey: ['subscription'] });
-      queryClient.invalidateQueries({ queryKey: ['purchase-options'] });
-      queryClient.invalidateQueries({ queryKey: ['subscriptions-list'] });
-      queryClient.invalidateQueries({ queryKey: ['lava-recurring', data.subscription_id] });
-      navigate('/subscriptions', { replace: true });
-    },
-  });
-
-  const lavaPurchaseButton = lavaPurchaseEnabled &&
-    deviceQuote?.purchase_kind !== 'trial_conversion' && (
-      <>
-        <button
-          onClick={() => lavaPurchaseMutation.mutate()}
-          disabled={
-            lavaPurchaseMutation.isPending || purchaseMutation.isPending || recurrentBlocked(1)
-          }
-          className="mt-2 w-full rounded-xl border border-accent-500/40 bg-accent-500/10 py-3 text-sm font-medium text-accent-400 transition-colors hover:bg-accent-500/20 disabled:opacity-50"
-        >
-          {lavaPurchaseMutation.isPending ? (
-            <span className="flex items-center justify-center gap-2">
-              <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
-              {t('common.loading')}
-            </span>
-          ) : (
-            t('subscription.lavaRecurring.purchaseButton')
-          )}
-        </button>
-        <div className="mt-1.5 text-center text-[11px] text-dark-500">
-          {t('subscription.lavaRecurring.purchaseHint')}
-          {recurrentPrice(1)}
-        </div>
-        {lavaPurchaseMutation.isError && (
-          <div className="mt-2 text-center text-sm text-error-400">
-            {getErrorMessage(lavaPurchaseMutation.error)}
-          </div>
-        )}
-      </>
-    );
-
-  const casheraPurchaseMutation = useMutation({
-    mutationFn: async () => {
-      const selection = await recurrentSelection(2);
-      return selection
-        ? subscriptionApi.purchaseWithCasheraRecurring(tariff.id, subscriptionId, selection)
-        : subscriptionApi.purchaseWithCasheraRecurring(tariff.id, subscriptionId);
-    },
-    onError: (error) => recurrentError(2, error),
-    onSuccess: (data) => {
-      if (data.redirect_url) {
-        openPaymentUrl(data.redirect_url, platform, openLink);
-      }
-      queryClient.invalidateQueries({ queryKey: ['subscription'] });
-      queryClient.invalidateQueries({ queryKey: ['purchase-options'] });
-      queryClient.invalidateQueries({ queryKey: ['subscriptions-list'] });
-      queryClient.invalidateQueries({ queryKey: ['cashera-recurring', data.subscription_id] });
-      navigate('/subscriptions', { replace: true });
-    },
-  });
-
-  const casheraPurchaseButton = casheraPurchaseEnabled &&
-    deviceQuote?.purchase_kind !== 'trial_conversion' && (
-      <>
-        <button
-          onClick={() => casheraPurchaseMutation.mutate()}
-          disabled={
-            casheraPurchaseMutation.isPending || purchaseMutation.isPending || recurrentBlocked(2)
-          }
-          className="mt-2 w-full rounded-xl border border-accent-500/40 bg-accent-500/10 py-3 text-sm font-medium text-accent-400 transition-colors hover:bg-accent-500/20 disabled:opacity-50"
-        >
-          {casheraPurchaseMutation.isPending ? (
-            <span className="flex items-center justify-center gap-2">
-              <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
-              {t('common.loading')}
-            </span>
-          ) : (
-            t('subscription.casheraRecurring.purchaseButton')
-          )}
-        </button>
-        <div className="mt-1.5 text-center text-[11px] text-dark-500">
-          {t('subscription.casheraRecurring.purchaseHint')}
-          {recurrentPrice(2)}
-        </div>
-        {casheraPurchaseMutation.isError && (
-          <div className="mt-2 text-center text-sm text-error-400">
-            {getErrorMessage(casheraPurchaseMutation.error)}
-          </div>
-        )}
-      </>
-    );
 
   // Smooth scroll the form into view when first mounted.
   useEffect(() => {
@@ -937,99 +458,73 @@ export function TariffPurchaseForm({
 
           {(() => {
             const dailyPrice = deviceQuote?.total_kopeks ?? dailyQuote?.price ?? 0;
-            const hasEnoughBalance = balanceKopeks !== undefined && dailyPrice <= balanceKopeks;
+            const effectiveBalance = deviceQuote?.balance_kopeks ?? balanceKopeks;
+            const missingKopeks =
+              effectiveBalance !== undefined && dailyPrice > effectiveBalance
+                ? dailyPrice - effectiveBalance
+                : 0;
+            const hasEnoughBalance = missingKopeks === 0;
+            const serverInsufficient = getInsufficientBalanceError(purchaseMutation.error);
 
             return (
               <div className="mt-6 space-y-3">
-                <TariffPaymentSelection
-                  methods={devicePreviewEnabled ? gatewayPaymentMethods : []}
-                  mode={paymentMode}
-                  balanceLabel={balanceMethodLabel}
-                  selectedMethod={selectedGatewayMethod}
-                  selectedOption={selectedGatewayOption}
-                  paymentPhone={paymentPhone}
-                  onModeChange={setPaymentMode}
-                  onMethodChange={(method) => {
-                    setSelectedGatewayMethod(method.method_id);
-                    setSelectedGatewayOption(method.sub_options[0]?.id ?? null);
-                  }}
-                  onOptionChange={setSelectedGatewayOption}
-                  onPhoneChange={setPaymentPhone}
-                />
-                {paymentMode === 'balance' && balanceKopeks !== undefined && !hasEnoughBalance && (
-                  <InsufficientBalancePrompt
-                    missingAmountKopeks={dailyPrice - balanceKopeks}
-                    compact
-                    className="mb-4"
-                  />
+                {effectiveBalance !== undefined && (
+                  <div className="rounded-xl border border-dark-700/40 bg-dark-900/40 px-4 py-3 text-sm">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-dark-400">{t('gift.yourBalance', 'Ваш баланс')}</span>
+                      <span className="font-semibold tabular-nums text-dark-100">
+                        {formatBalance(effectiveBalance)}
+                      </span>
+                    </div>
+                    {hasEnoughBalance && dailyPrice > 0 && (
+                      <div className="mt-1 text-xs text-dark-400">
+                        {t('subscription.switchTariff.balanceAfter', {
+                          amount: formatBalance(effectiveBalance - dailyPrice),
+                        })}
+                      </div>
+                    )}
+                  </div>
                 )}
 
-                <button
-                  onClick={() => purchaseMutation.mutate()}
-                  disabled={
-                    purchaseMutation.isPending ||
-                    (quoteBlocked && !retryUncertainCheckout) ||
-                    !deviceInputValid ||
-                    !paymentReady
-                  }
-                  className="btn-primary w-full py-3"
-                >
-                  {purchaseMutation.isPending ? (
-                    <span className="flex items-center justify-center gap-2">
-                      <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-                      {t('common.loading')}
-                    </span>
-                  ) : (
-                    paymentMode === 'gateway'
-                      ? t('subscription.gateway.continue', { price: formatPrice(dailyPrice) })
-                      : t('subscription.dailyPurchase.activate', { price: formatPrice(dailyPrice) })
-                  )}
-                </button>
-
-                {sbpPurchaseButton}
-                {lavaPurchaseButton}
-                {casheraPurchaseButton}
-                {payhotPurchaseEnabled && !useCustomTraffic && (
-                  <PayHotPurchaseButton
-                    tariffId={tariff.id}
-                    subscriptionId={payhotSubscriptionId}
-                    methods={payhotMethods}
-                    periodDays={
-                      isDaily ? 1 : useCustomDays ? customDays : selectedTariffPeriod?.days
+                {!hasEnoughBalance ? (
+                  <InsufficientBalancePrompt missingAmountKopeks={missingKopeks} />
+                ) : (
+                  <button
+                    onClick={() => purchaseMutation.mutate()}
+                    disabled={
+                      purchaseMutation.isPending ||
+                      (quoteBlocked && !retryUncertainCheckout) ||
+                      !deviceInputValid
                     }
-                    deviceLimit={recurrentDeviceLimit}
-                    disabled={purchaseMutation.isPending || quoteBlocked || !deviceInputValid}
-                  />
-                )}
-                {cispayPurchaseEnabled && !tariff.is_daily && !useCustomTraffic && (
-                  <CisPayPurchaseButton
-                    tariffId={tariff.id}
-                    subscriptionId={cispaySubscriptionId}
-                    periodDays={useCustomDays ? customDays : selectedTariffPeriod?.days}
-                    deviceLimit={recurrentDeviceLimit}
-                    disabled={purchaseMutation.isPending || quoteBlocked}
-                  />
+                    className="btn-primary w-full py-3"
+                  >
+                    {purchaseMutation.isPending ? (
+                      <span className="flex items-center justify-center gap-2">
+                        <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                        {t('common.loading')}
+                      </span>
+                    ) : (
+                      t('subscription.dailyPurchase.activate', { price: formatPrice(dailyPrice) })
+                    )}
+                  </button>
                 )}
 
-                {purchaseMutation.isError &&
-                  !getInsufficientBalanceError(purchaseMutation.error) && (
-                    <div className="mt-3 text-center text-sm text-error-400">
-                      {getErrorMessage(purchaseMutation.error)}
-                    </div>
-                  )}
-                {paymentMode === 'balance' &&
-                  purchaseMutation.isError &&
-                  getInsufficientBalanceError(purchaseMutation.error) && (
-                    <div className="mt-3">
-                      <InsufficientBalancePrompt
-                        missingAmountKopeks={
-                          getInsufficientBalanceError(purchaseMutation.error)?.missingAmount ||
-                          dailyPrice - (balanceKopeks || 0)
-                        }
-                        compact
-                      />
-                    </div>
-                  )}
+                {purchaseMutation.isError && !serverInsufficient && (
+                  <div className="mt-3 text-center text-sm text-error-400">
+                    {getErrorMessage(purchaseMutation.error)}
+                  </div>
+                )}
+                {hasEnoughBalance && purchaseMutation.isError && serverInsufficient && (
+                  <div className="mt-3">
+                    <InsufficientBalancePrompt
+                      missingAmountKopeks={
+                        serverInsufficient.missingAmount ||
+                        Math.max(0, dailyPrice - (effectiveBalance ?? 0))
+                      }
+                      compact
+                    />
+                  </div>
+                )}
               </div>
             );
           })()}
@@ -1503,97 +998,79 @@ export function TariffPurchaseForm({
                       </div>
                     </div>
 
-                    <div className="mb-3 text-sm font-semibold tracking-wide text-dark-300">
-                      {t('subscription.paymentMethod')}
-                    </div>
-                    <div className="space-y-3">
-                      <TariffPaymentSelection
-                        methods={devicePreviewEnabled ? gatewayPaymentMethods : []}
-                        mode={paymentMode}
-                        balanceLabel={balanceMethodLabel}
-                        selectedMethod={selectedGatewayMethod}
-                        selectedOption={selectedGatewayOption}
-                        paymentPhone={paymentPhone}
-                        onModeChange={setPaymentMode}
-                        onMethodChange={(method) => {
-                          setSelectedGatewayMethod(method.method_id);
-                          setSelectedGatewayOption(method.sub_options[0]?.id ?? null);
-                        }}
-                        onOptionChange={setSelectedGatewayOption}
-                        onPhoneChange={setPaymentPhone}
-                      />
-                      <button
-                        onClick={() => purchaseMutation.mutate()}
-                        disabled={
-                          purchaseMutation.isPending ||
-                          (quoteBlocked && !retryUncertainCheckout) ||
-                          !deviceInputValid ||
-                          !paymentReady
-                        }
-                        className="btn-primary w-full py-3.5 text-base font-semibold"
-                      >
-                        {purchaseMutation.isPending ? (
-                          <span className="flex items-center justify-center gap-2">
-                            <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-                            {t('common.loading')}
-                          </span>
-                        ) : paymentMode === 'gateway' ? (
-                          t('subscription.gateway.continue', { price: formatPrice(totalPrice) })
-                        ) : (
-                          t('subscription.purchase')
-                        )}
-                      </button>
+                    {(() => {
+                      const effectiveBalance = deviceQuote?.balance_kopeks ?? balanceKopeks;
+                      const missingKopeks =
+                        effectiveBalance !== undefined && totalPrice > effectiveBalance
+                          ? totalPrice - effectiveBalance
+                          : 0;
+                      const hasEnoughBalance = missingKopeks === 0;
+                      const serverInsufficient = getInsufficientBalanceError(purchaseMutation.error);
 
-                      {sbpPurchaseButton}
-                      {lavaPurchaseButton}
-                      {casheraPurchaseButton}
-                      {payhotPurchaseEnabled && !useCustomTraffic && (
-                        <PayHotPurchaseButton
-                          tariffId={tariff.id}
-                          subscriptionId={payhotSubscriptionId}
-                          methods={payhotMethods}
-                          periodDays={
-                            tariff.is_daily
-                              ? 1
-                              : useCustomDays
-                                ? customDays
-                                : selectedTariffPeriod?.days
-                          }
-                          deviceLimit={recurrentDeviceLimit}
-                          disabled={purchaseMutation.isPending || quoteBlocked || !deviceInputValid}
-                        />
-                      )}
-                      {cispayPurchaseEnabled && !tariff.is_daily && !useCustomTraffic && (
-                        <CisPayPurchaseButton
-                          tariffId={tariff.id}
-                          subscriptionId={cispaySubscriptionId}
-                          periodDays={useCustomDays ? customDays : selectedTariffPeriod?.days}
-                          deviceLimit={recurrentDeviceLimit}
-                          disabled={purchaseMutation.isPending || quoteBlocked}
-                        />
-                      )}
-                    </div>
+                      return (
+                        <div className="space-y-3">
+                          {effectiveBalance !== undefined && (
+                            <div className="rounded-xl border border-dark-700/40 bg-dark-900/40 px-4 py-3 text-sm">
+                              <div className="flex items-center justify-between gap-3">
+                                <span className="text-dark-400">
+                                  {t('gift.yourBalance', 'Ваш баланс')}
+                                </span>
+                                <span className="font-semibold tabular-nums text-dark-100">
+                                  {formatBalance(effectiveBalance)}
+                                </span>
+                              </div>
+                              {hasEnoughBalance && totalPrice > 0 && (
+                                <div className="mt-1 text-xs text-dark-400">
+                                  {t('subscription.switchTariff.balanceAfter', {
+                                    amount: formatBalance(effectiveBalance - totalPrice),
+                                  })}
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {!hasEnoughBalance ? (
+                            <InsufficientBalancePrompt missingAmountKopeks={missingKopeks} />
+                          ) : (
+                            <button
+                              onClick={() => purchaseMutation.mutate()}
+                              disabled={
+                                purchaseMutation.isPending ||
+                                (quoteBlocked && !retryUncertainCheckout) ||
+                                !deviceInputValid
+                              }
+                              className="btn-primary w-full py-3.5 text-base font-semibold"
+                            >
+                              {purchaseMutation.isPending ? (
+                                <span className="flex items-center justify-center gap-2">
+                                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                                  {t('common.loading')}
+                                </span>
+                              ) : (
+                                t('subscription.purchase')
+                              )}
+                            </button>
+                          )}
+
+                          {purchaseMutation.isError && !serverInsufficient && (
+                            <div className="mt-3 text-center text-sm text-error-400">
+                              {getErrorMessage(purchaseMutation.error)}
+                            </div>
+                          )}
+                          {hasEnoughBalance && purchaseMutation.isError && serverInsufficient && (
+                            <div className="mt-3">
+                              <InsufficientBalancePrompt
+                                missingAmountKopeks={serverInsufficient.missingAmount || 0}
+                                compact
+                              />
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </>
                 );
               })()}
-
-              {purchaseMutation.isError && !getInsufficientBalanceError(purchaseMutation.error) && (
-                <div className="mt-3 text-center text-sm text-error-400">
-                  {getErrorMessage(purchaseMutation.error)}
-                </div>
-              )}
-              {paymentMode === 'balance' &&
-                purchaseMutation.isError &&
-                getInsufficientBalanceError(purchaseMutation.error) && (
-                <div className="mt-3">
-                  <InsufficientBalancePrompt
-                    missingAmountKopeks={
-                      getInsufficientBalanceError(purchaseMutation.error)?.missingAmount || 0
-                    }
-                    compact
-                  />
-                </div>
-              )}
             </div>
           )}
         </>

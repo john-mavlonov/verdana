@@ -133,7 +133,7 @@ it('sends the selected devices and matching server quote; retries retain checkou
   });
   expect(
     screen.queryByRole('button', { name: 'subscription.sbpRecurring.purchaseButton' }),
-  ).not.toBeNull();
+  ).toBeNull();
   await waitFor(() => expect((buy as HTMLButtonElement).disabled).toBe(false));
   fireEvent.click(buy);
   await waitFor(() => expect(api.purchaseTariff).toHaveBeenCalledTimes(2));
@@ -297,7 +297,7 @@ it.each([false, true])(
   },
 );
 
-it('requires the configured provider phone and submits the server quote for gateway checkout', async () => {
+it('uses balance-only checkout and does not render gateway payment selector', async () => {
   show(true, false, 1, false, [
     {
       method_id: 'payhot',
@@ -309,28 +309,9 @@ it('requires the configured provider phone and submits the server quote for gate
     },
   ]);
   await screen.findByRole('combobox');
-  fireEvent.click(screen.getByRole('button', { name: 'gift.viaGateway' }));
-
-  const initialPhone = await screen.findByRole('textbox', { name: 'balance.paymentPhone' });
-  fireEvent.change(initialPhone, { target: { value: '+79990000000' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Card' }));
-  await waitFor(() =>
-    expect(screen.queryByRole('textbox', { name: 'balance.paymentPhone' })).toBeNull(),
-  );
-  fireEvent.click(screen.getByRole('button', { name: 'SberPay' }));
-
-  const phone = await screen.findByRole('textbox', { name: 'balance.paymentPhone' });
-  const submit = screen.getByRole('button', { name: 'subscription.gateway.continue' });
-  fireEvent.change(phone, { target: { value: 'invalid' } });
-  expect((submit as HTMLButtonElement).disabled).toBe(true);
-
-  fireEvent.change(phone, { target: { value: '+79990000001' } });
+  expect(screen.queryByRole('button', { name: 'gift.viaGateway' })).toBeNull();
+  const submit = screen.getByRole('button', { name: 'subscription.purchase' });
   await waitFor(() => expect((submit as HTMLButtonElement).disabled).toBe(false));
-  api.purchaseTariff.mockResolvedValueOnce({
-    success: true,
-    status: 'pending',
-    payment_url: 'https://payments.example/checkout',
-  });
   fireEvent.click(submit);
   await waitFor(() => expect(api.purchaseTariff).toHaveBeenCalledOnce());
   expect(api.purchaseTariff.mock.lastCall).toEqual([
@@ -340,15 +321,6 @@ it('requires the configured provider phone and submits the server quote for gate
     undefined,
     expect.any(String),
     { selected_device_limit: 1, quote_id: 'quote-1' },
-    {
-      payment_mode: 'gateway',
-      payment_method: 'payhot_sberpay',
-      payment_phone: '+79990000001',
-    },
   ]);
-  expect(openPaymentUrlMock).toHaveBeenCalledWith(
-    'https://payments.example/checkout',
-    expect.anything(),
-    expect.any(Function),
-  );
+  expect(openPaymentUrlMock).not.toHaveBeenCalled();
 });

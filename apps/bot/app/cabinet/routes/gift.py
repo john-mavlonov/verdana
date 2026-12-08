@@ -147,26 +147,8 @@ async def get_gift_config(
     # Get active promo offer discount
     promo_offer_discount_percent = get_user_active_promo_discount_percent(user)
 
-    # Load payment methods available for this user
-    enabled_methods = await get_enabled_methods_for_user(db, user=user)
+    # Direct gateway checkout is disabled in cabinet; gifts are paid from balance only.
     payment_methods: list[GiftConfigPaymentMethod] = []
-    for method_data in enabled_methods:
-        sub_options = None
-        raw_options = method_data.get('options')
-        if raw_options:
-            sub_options = [GiftConfigSubOption(id=opt['id'], name=opt.get('name', opt['id'])) for opt in raw_options]
-        payment_methods.append(
-            GiftConfigPaymentMethod(
-                method_id=method_data['id'],
-                display_name=method_data['name'],
-                description=method_data.get('description'),
-                icon_url=method_data.get('icon_url'),
-                icon_color=method_data.get('icon_color'),
-                min_amount_kopeks=method_data.get('min_amount_kopeks'),
-                max_amount_kopeks=method_data.get('max_amount_kopeks'),
-                sub_options=sub_options,
-            )
-        )
 
     return GiftConfigResponse(
         is_enabled=True,
@@ -292,161 +274,11 @@ async def create_gift_purchase(
             detail='Price is not configured for this period',
         ) from exc
 
-    # Gateway mode: create payment via external provider
+    # Direct gateway checkout is disabled in cabinet; balance-only.
     if body.payment_mode == 'gateway':
-        if not body.payment_method:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail='payment_method is required for gateway mode',
-            )
-
-        # Lock user for pricing before calculating quote to prevent concurrent promo offer reuse
-        locked_user = await lock_user_for_pricing(db, user.id)
-        if not locked_user:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail='User not found',
-            )
-
-        try:
-            quote = await quote_gift_purchase(
-                db=db,
-                buyer=locked_user,
-                tariff_id=body.tariff_id,
-                period_days=body.period_days,
-            )
-        except GiftFeatureDisabledError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail='Gift feature is not enabled',
-            ) from exc
-        except GiftTariffUnavailableError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail='Tariff not found or inactive',
-            ) from exc
-        except GiftPeriodUnavailableError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail='Price is not configured for this period',
-            ) from exc
-
-        if locked_user.email:
-            buyer_contact_type = 'email'
-            buyer_contact_value = locked_user.email
-        elif locked_user.username:
-            buyer_contact_type = 'telegram'
-            buyer_contact_value = f'@{locked_user.username}'
-        else:
-            buyer_contact_type = 'telegram'
-            buyer_contact_value = f'id:{locked_user.telegram_id or locked_user.id}'
-
-        tariff = await get_tariff_by_id(db, body.tariff_id)
-
-        purchase_kwargs: dict = (
-            {
-                'gift_recipient_type': body.recipient_type,
-                'gift_recipient_value': body.recipient_value,
-                'gift_message': body.gift_message,
-            }
-            if has_recipient
-            else {
-                'gift_message': body.gift_message,
-            }
-        )
-
-        try:
-            purchase = await create_purchase(
-                db,
-                landing=None,
-                tariff=tariff,
-                period_days=body.period_days,
-                amount_kopeks=quote.final_price_kopeks,
-                contact_type=buyer_contact_type,
-                contact_value=buyer_contact_value,
-                payment_method=body.payment_method,
-                is_gift=True,
-                source='cabinet',
-                buyer_user_id=locked_user.id,
-                commit=False,
-                **purchase_kwargs,
-            )
-        except GuestPurchaseError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
-
-        # Persist warning so it survives the gateway redirect
-        if recipient_warning:
-            purchase.recipient_warning = recipient_warning
-
-        # Build return URL for after payment
-        cabinet_base = (settings.CABINET_URL or '').rstrip('/')
-        return_url = f'{cabinet_base}/gift/result?token={purchase.token[:12]}'
-
-        # Consume promo offer discount under lock before creating external payment
-        if quote.consumes_promo_offer and getattr(locked_user, 'promo_offer_discount_percent', 0):
-            locked_user.promo_offer_discount_percent = 0
-            locked_user.promo_offer_discount_source = None
-            locked_user.promo_offer_discount_expires_at = None
-
-        from app.services.payment_service import PaymentService
-
-        # Stars payments need a Bot instance to create invoice links
-        bot = None
-        if body.payment_method == 'telegram_stars':
-            from app.bot_factory import create_bot
-
-            bot = create_bot()
-
-        try:
-            payment_service = PaymentService(bot=bot)
-            payment_db = _DeferredCommitSession(db)
-            payment_result = await payment_service.create_guest_payment(
-                payment_phone=body.payment_phone,
-                db=payment_db,  # type: ignore[arg-type]
-                amount_kopeks=quote.final_price_kopeks,
-                payment_method=body.payment_method,
-                description=f'Gift: {quote.tariff_name} ({body.period_days}d)',
-                purchase_token=purchase.token,
-                return_url=return_url,
-            )
-        except Exception:
-            await db.rollback()
-            raise
-        finally:
-            if bot:
-                await bot.session.close()
-
-        if payment_result is None:
-            await db.rollback()
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail='Payment provider is unavailable, please try again later',
-            )
-
-        payment_url = payment_result.get('payment_url')
-        if not payment_url:
-            await db.rollback()
-            logger.error(
-                'Gift payment created but no payment_url returned',
-                purchase_id=purchase.id,
-                provider=payment_result.get('provider'),
-            )
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail='Payment provider returned an invalid response',
-            )
-
-        await db.commit()
-        await db.refresh(purchase)
-
-        return GiftPurchaseResponse(
-            status='created',
-            purchase_token=purchase.token[:12],
-            payment_url=payment_url,
-            warning=recipient_warning,
-            gift_code=None,
-            bot_claim_url=None,
-            cabinet_claim_url=None,
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={'code': 'payment_method_unavailable'},
         )
 
     # Balance mode: delegate to shared purchase_gift_from_balance

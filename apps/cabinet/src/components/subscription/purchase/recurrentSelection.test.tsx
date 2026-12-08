@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, expect, it, vi } from 'vitest';
 import { PlatformProvider } from '@/platform/PlatformProvider';
@@ -46,19 +46,12 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-it.each([
-  ['sbp', 'purchaseWithSbpRecurring', false],
-  ['sbp', 'purchaseWithSbpRecurring', true],
-  ['lava', 'purchaseWithLavaRecurring', false],
-  ['lava', 'purchaseWithLavaRecurring', true],
-  ['cashera', 'purchaseWithCasheraRecurring', false],
-  ['cashera', 'purchaseWithCasheraRecurring', true],
-] as const)('%s button keeps the selected subscription', async (provider, method, recovery) => {
+it('hides external recurrent buttons and shows top-up prompt when balance is insufficient', async () => {
   purchase.previewTariffPurchase.mockResolvedValue({
-    purchase_kind: recovery ? 'paid_renewal' : 'new',
-    recurrent_checkout_pending: recovery,
+    purchase_kind: 'new',
+    recurrent_checkout_pending: false,
     device_selection: {
-      selectable: !recovery,
+      selectable: true,
       effective_limit: 3,
       included_limit: 1,
       min_limit: 1,
@@ -66,14 +59,7 @@ it.each([
     },
     expires_at: new Date(Date.now() + 300000).toISOString(),
     total_kopeks: 50000,
-  });
-  purchase.previewRecurrentPurchase.mockResolvedValue({
-    amount_kopeks: 12345,
-    charge_days: 7,
-    selected_device_limit: 3,
-    quote_id: 'provider-quote',
-    checkout_id: recovery ? 'existing-checkout' : undefined,
-    expires_at: new Date(Date.now() + 300000).toISOString(),
+    balance_kopeks: 10000,
   });
   window.matchMedia = vi
     .fn()
@@ -86,14 +72,14 @@ it.each([
     purchase_device_selection_supported: true,
     servers: [],
     traffic_limit_gb: 100,
-    periods: [{ days: 30, label: '30 days', price_kopeks: 300 }],
+    periods: [{ days: 30, label: '30 days', price_kopeks: 30000 }],
   } as unknown as Tariff;
   render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
       <PlatformProvider>
-        <MemoryRouter>
+        <MemoryRouter initialEntries={['/subscription/purchase?subscriptionId=10']}>
           <TariffPurchaseForm
             tariff={tariff}
             subscriptionId={10}
@@ -107,52 +93,11 @@ it.each([
       </PlatformProvider>
     </QueryClientProvider>,
   );
-  if (!recovery) await screen.findByRole('combobox');
-  else {
-    await screen.findAllByText(/123.*7/);
-    expect(screen.queryByRole('combobox')).toBeNull();
-    expect(purchase.previewRecurrentPurchase).toHaveBeenCalledWith(
-      provider === 'sbp' ? 'platega' : provider,
-      1,
-      10,
-      3,
-    );
-  }
-  await waitFor(() =>
-    expect(
-      (
-        screen.getByRole('button', {
-          name: `subscription.${provider}Recurring.purchaseButton`,
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(false),
-  );
-  expect(screen.getAllByText(/123.*7/).length).toBeGreaterThan(0);
-  purchase[method].mockRejectedValueOnce(
-    recovery ? { response: { status: 400 } } : new Error('uncertain network'),
-  );
-  fireEvent.click(
-    screen.getByRole('button', { name: `subscription.${provider}Recurring.purchaseButton` }),
-  );
-  await waitFor(() =>
-    expect(purchase[method]).toHaveBeenCalledWith(1, 10, {
-      selected_device_limit: 3,
-      quote_id: 'provider-quote',
-      checkout_id: recovery ? 'existing-checkout' : expect.any(String),
-    }),
-  );
-  await waitFor(() =>
-    expect(
-      (
-        screen.getByRole('button', {
-          name: `subscription.${provider}Recurring.purchaseButton`,
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(false),
-  );
-  fireEvent.click(
-    screen.getByRole('button', { name: `subscription.${provider}Recurring.purchaseButton` }),
-  );
-  await waitFor(() => expect(purchase[method]).toHaveBeenCalledTimes(2));
-  expect(purchase[method].mock.calls[1]).toEqual(purchase[method].mock.calls[0]);
+  await screen.findByRole('combobox');
+  expect(screen.queryByRole('button', { name: 'subscription.sbpRecurring.purchaseButton' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'subscription.lavaRecurring.purchaseButton' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'subscription.casheraRecurring.purchaseButton' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'subscription.purchase' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'balance.topUpBalance' })).toBeTruthy();
+  expect(purchase.previewRecurrentPurchase).not.toHaveBeenCalled();
 });

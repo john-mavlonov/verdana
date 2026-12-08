@@ -1,5 +1,3 @@
-import { resolvePayHotTarget } from '@/utils/payhotRecurring';
-import { resolveCisPayTarget } from '@/utils/cispayRecurring';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -411,51 +409,9 @@ export default function SubscriptionPurchase() {
             >
               <TariffPurchaseForm
                 key={selectedTariff.id}
-                payhotPurchaseEnabled={purchaseOptions?.payhot_recurrent_enabled === true}
-                payhotMethods={purchaseOptions?.payhot_recurrent_methods ?? []}
-                payhotSubscriptionId={resolvePayHotTarget(
-                  subscriptionId,
-                  subscription,
-                  selectedTariff.id,
-                  isMultiTariff,
-                )}
-                cispaySubscriptionId={resolveCisPayTarget(
-                  subscriptionId,
-                  subscription,
-                  selectedTariff.id,
-                  isMultiTariff,
-                )}
                 tariff={selectedTariff}
                 subscriptionId={subscriptionId}
                 balanceKopeks={purchaseOptions?.balance_kopeks}
-                gatewayPaymentMethods={
-                  purchaseOptions && 'gateway_payment_methods' in purchaseOptions
-                    ? (purchaseOptions.gateway_payment_methods ?? [])
-                    : []
-                }
-                sbpPurchaseEnabled={
-                  isTariffsMode &&
-                  purchaseOptions !== undefined &&
-                  'platega_recurrent_enabled' in purchaseOptions &&
-                  purchaseOptions.platega_recurrent_enabled === true
-                }
-                lavaPurchaseEnabled={
-                  isTariffsMode &&
-                  purchaseOptions !== undefined &&
-                  'lava_recurrent_enabled' in purchaseOptions &&
-                  purchaseOptions.lava_recurrent_enabled === true
-                }
-                cispayPurchaseEnabled={
-                  purchaseOptions !== undefined &&
-                  'cispay_recurrent_enabled' in purchaseOptions &&
-                  purchaseOptions.cispay_recurrent_enabled === true
-                }
-                casheraPurchaseEnabled={
-                  isTariffsMode &&
-                  purchaseOptions !== undefined &&
-                  'cashera_recurrent_enabled' in purchaseOptions &&
-                  purchaseOptions.cashera_recurrent_enabled === true
-                }
                 scrollIntoViewOnMount={shouldScrollToPurchase}
                 onBack={() => {
                   setShowTariffPurchase(false);

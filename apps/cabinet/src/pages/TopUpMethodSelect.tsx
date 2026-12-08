@@ -11,12 +11,22 @@ import PaymentMethodIcon from '@/components/PaymentMethodIcon';
 import PaymentMethodImage from '@/components/PaymentMethodImage';
 import { Skeleton, SkeletonGroup } from '@/components/ui/skeleton';
 import { WebBackButton } from '../components/WebBackButton';
+import { getSafeRedirectPath } from '../utils/safeRedirect';
 
 export default function TopUpMethodSelect() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { formatAmount, currencySymbol } = useCurrency();
+
+  const rawAmount = searchParams.get('amount');
+  const requestedRubles = rawAmount ? Number.parseFloat(rawAmount) : NaN;
+  const hasRequestedAmount = Number.isFinite(requestedRubles) && requestedRubles > 0;
+  const requestedKopeks = hasRequestedAmount ? Math.round(requestedRubles * 100) : 0;
+
+  const rawReturnTo = searchParams.get('returnTo');
+  const safeReturnTo = getSafeRedirectPath(rawReturnTo);
+  const backTarget = rawReturnTo && safeReturnTo !== '/' ? safeReturnTo : '/balance';
 
   const { data: paymentMethods, isLoading } = useQuery({
     queryKey: ['payment-methods'],
@@ -41,11 +51,25 @@ export default function TopUpMethodSelect() {
       animate="animate"
     >
       <motion.div variants={staggerItem} className="flex items-center gap-3">
-        <WebBackButton to="/balance" />
-        <h1 className="text-2xl font-bold text-dark-50 sm:text-3xl">
+        <WebBackButton to={backTarget} />
+        <h1 className="video-readable-heading text-2xl font-bold text-dark-50 sm:text-3xl">
           {t('balance.selectPaymentMethod')}
         </h1>
       </motion.div>
+
+      {hasRequestedAmount && (
+        <motion.div
+          variants={staggerItem}
+          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-accent-500/30 bg-accent-500/10 px-4 py-3 text-sm"
+        >
+          <span className="text-dark-300">{t('balance.topUpResult.topUpAmount')}</span>
+          <span className="font-semibold tabular-nums text-accent-400">
+            {formatAmount(requestedRubles)}
+            {'\u00A0'}
+            {currencySymbol}
+          </span>
+        </motion.div>
+      )}
 
       <motion.div variants={staggerItem}>
         <Card>
@@ -100,6 +124,13 @@ export default function TopUpMethodSelect() {
                       {'\u00A0'}
                       {currencySymbol}
                     </div>
+                    {hasRequestedAmount && method.min_amount_kopeks > requestedKopeks && (
+                      <div className="mt-1 text-xs text-warning-400">
+                        {t('balance.minAmountHint', 'Минимум {{min}}', {
+                          min: `${formatAmount(method.min_amount_kopeks / 100, 0)}\u00A0${currencySymbol}`,
+                        })}
+                      </div>
+                    )}
                   </Card>
                 );
               })}

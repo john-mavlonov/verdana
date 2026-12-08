@@ -1,19 +1,14 @@
-import PaymentPhoneInput, {
-  requiresPaymentPhone,
-  isValidPaymentPhone,
-} from '@/components/PaymentPhoneInput';
 import { getLocalizedApiErrorMessage } from '../utils/api-error-display';
 import { uiLocale } from '@/utils/uiLocale';
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { useSearchParams, Link } from 'react-router';
+import { useSearchParams } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from 'framer-motion';
 import { giftApi } from '../api/gift';
-import PaymentMethodIcon from '@/components/PaymentMethodIcon';
-import PaymentMethodImage from '@/components/PaymentMethodImage';
 import { WebBackButton } from '../components/WebBackButton';
+import InsufficientBalancePrompt from '../components/InsufficientBalancePrompt';
 import {
   canUseTelegramScanner,
   loadHtml5Qrcode,
@@ -26,7 +21,6 @@ import type {
   GiftConfig,
   GiftTariff,
   GiftTariffPeriod,
-  GiftPaymentMethod,
   GiftPurchaseRequest,
   SentGift,
   ReceivedGift,
@@ -40,8 +34,6 @@ import { formatPrice } from '../utils/format';
 import { pickBestValue } from '../utils/bestValue';
 import { BestValueBadge, bestValueFrame } from '../components/subscription/BestValueBadge';
 import { useCurrency } from '../hooks/useCurrency';
-import { usePlatform, useHaptic } from '@/platform';
-import { openPaymentUrl } from '../utils/openPaymentUrl';
 import { Skeleton, SkeletonGroup } from '@/components/ui/skeleton';
 import {
   SparklesIcon,
@@ -315,136 +307,6 @@ function PeriodCard({
   );
 }
 
-function PaymentModeToggle({
-  mode,
-  onToggle,
-  balanceLabel,
-}: {
-  mode: 'balance' | 'gateway';
-  onToggle: (mode: 'balance' | 'gateway') => void;
-  balanceLabel: string;
-}) {
-  const { t } = useTranslation();
-
-  return (
-    <div
-      role="group"
-      aria-label={t('gift.paymentMode')}
-      className="flex rounded-xl bg-dark-800/50 p-1"
-    >
-      <button
-        type="button"
-        onClick={() => onToggle('balance')}
-        aria-pressed={mode === 'balance'}
-        className={cn(
-          'flex-1 rounded-lg px-4 py-2.5 text-sm font-medium transition-all duration-200',
-          mode === 'balance'
-            ? 'bg-dark-700 text-dark-50 shadow-sm'
-            : 'text-dark-400 hover:text-dark-200',
-        )}
-      >
-        {balanceLabel}
-      </button>
-      <button
-        type="button"
-        onClick={() => onToggle('gateway')}
-        aria-pressed={mode === 'gateway'}
-        className={cn(
-          'flex-1 rounded-lg px-4 py-2.5 text-sm font-medium transition-all duration-200',
-          mode === 'gateway'
-            ? 'bg-dark-700 text-dark-50 shadow-sm'
-            : 'text-dark-400 hover:text-dark-200',
-        )}
-      >
-        {t('gift.viaGateway')}
-      </button>
-    </div>
-  );
-}
-
-function PaymentMethodCard({
-  method,
-  isSelected,
-  selectedSubOption,
-  onSelect,
-  onSelectSubOption,
-}: {
-  method: GiftPaymentMethod;
-  isSelected: boolean;
-  selectedSubOption: string | null;
-  onSelect: () => void;
-  onSelectSubOption: (subOptionId: string) => void;
-}) {
-  const hasSubOptions = method.sub_options && method.sub_options.length > 1;
-
-  return (
-    <div
-      className={cn(
-        'rounded-2xl border transition-all duration-200',
-        isSelected
-          ? 'border-accent-500/50 bg-accent-500/5'
-          : 'border-dark-800/50 bg-dark-900/50 hover:border-dark-700/50',
-      )}
-    >
-      <button
-        type="button"
-        role="radio"
-        aria-checked={isSelected}
-        onClick={onSelect}
-        className="flex w-full items-center gap-4 p-4 text-start"
-      >
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-dark-800/50">
-          {method.icon_url ? (
-            <PaymentMethodImage
-              src={method.icon_url}
-              color={method.icon_color}
-              className="h-6 w-6"
-            />
-          ) : (
-            <PaymentMethodIcon method={method.method_id} className="h-6 w-6" />
-          )}
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-dark-100">{method.display_name}</p>
-          {method.description && (
-            <p className="mt-0.5 truncate text-xs text-dark-400">{method.description}</p>
-          )}
-        </div>
-        <div
-          className={cn(
-            'flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition-colors',
-            isSelected ? 'border-accent-500 bg-accent-500' : 'border-dark-600',
-          )}
-        >
-          {isSelected && <div className="h-2 w-2 rounded-full bg-on-accent" />}
-        </div>
-      </button>
-
-      {isSelected && hasSubOptions && (
-        <div className="border-t border-dark-800/30 px-4 pb-4 pt-3">
-          <div className="flex flex-wrap gap-2">
-            {method.sub_options!.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => onSelectSubOption(opt.id)}
-                className={cn(
-                  'rounded-xl px-4 py-2 text-sm font-medium transition-all duration-200',
-                  selectedSubOption === opt.id
-                    ? 'bg-accent-500 text-on-accent shadow-sm shadow-accent-500/25'
-                    : 'bg-dark-800/50 text-dark-300 hover:bg-dark-700/50',
-                )}
-              >
-                {opt.name}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
 function BuyTabContent({
   config,
   onPurchaseComplete,
@@ -454,21 +316,10 @@ function BuyTabContent({
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const { openInvoice, capabilities, openLink, platform } = usePlatform();
-  const haptic = useHaptic();
 
   // Selection state
   const [selectedTariffId, setSelectedTariffId] = useState<number | null>(null);
   const [selectedPeriodDays, setSelectedPeriodDays] = useState<number | null>(null);
-  const [paymentMode, setPaymentMode] = useState<'balance' | 'gateway'>('balance');
-  const [selectedMethod, setSelectedMethod] = useState<string | null>(null);
-  const [selectedSubOption, setSelectedSubOption] = useState<string | null>(null);
-  const [paymentPhone, setPaymentPhone] = useState('');
-  const needsPaymentPhone =
-    paymentMode === 'gateway' && requiresPaymentPhone(selectedMethod, selectedSubOption);
-  useEffect(() => {
-    setPaymentPhone('');
-  }, [selectedMethod, selectedSubOption, paymentMode]);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   // Тариф и период выбираются ОДНИМ эффектом: отмеченные оператором выгодными,
@@ -493,19 +344,6 @@ function BuyTabContent({
     }
   }, [config.tariffs, selectedTariffId]);
 
-  // Способ оплаты по умолчанию — первый из доступных.
-  useEffect(() => {
-    if (config.payment_methods.length > 0 && selectedMethod === null) {
-      const firstMethod = config.payment_methods[0];
-      setSelectedMethod(firstMethod.method_id);
-      if (firstMethod.sub_options && firstMethod.sub_options.length >= 1) {
-        setSelectedSubOption(firstMethod.sub_options[0].id);
-      } else {
-        setSelectedSubOption(null);
-      }
-    }
-  }, [config.payment_methods, selectedMethod]);
-
   // Derived data
   const selectedTariff = useMemo(
     () => config.tariffs.find((tr) => tr.id === selectedTariffId),
@@ -519,61 +357,24 @@ function BuyTabContent({
 
   const currentPrice = selectedPeriod?.price_kopeks ?? 0;
 
-  const insufficientBalance = paymentMode === 'balance' && config.balance_kopeks < currentPrice;
+  const missingAmountKopeks = Math.max(0, currentPrice - config.balance_kopeks);
+  const insufficientBalance = missingAmountKopeks > 0;
 
   // Validation
   const canSubmit = useMemo(() => {
-    if (needsPaymentPhone && !isValidPaymentPhone(paymentPhone)) return false;
     if (!selectedTariffId || !selectedPeriodDays) return false;
-    if (paymentMode === 'gateway' && !selectedMethod) return false;
     if (insufficientBalance) return false;
     return true;
-  }, [
-    selectedTariffId,
-    selectedPeriodDays,
-    paymentMode,
-    selectedMethod,
-    insufficientBalance,
-    needsPaymentPhone,
-    paymentPhone,
-  ]);
+  }, [selectedTariffId, selectedPeriodDays, insufficientBalance]);
 
-  // Purchase mutation
+  // Purchase mutation (balance-only)
   const purchaseMutation = useMutation({
     mutationFn: (data: GiftPurchaseRequest) => giftApi.createPurchase(data),
-    onSuccess: async (result) => {
-      if (result.payment_url) {
-        // Telegram Stars: open invoice natively instead of redirect
-        const isStars = selectedMethod === 'telegram_stars';
-        if (isStars && capabilities.hasInvoice) {
-          try {
-            const status = await openInvoice(result.payment_url);
-            if (status === 'paid') {
-              haptic.notification('success');
-              queryClient.invalidateQueries({ queryKey: ['balance'] });
-              queryClient.invalidateQueries({ queryKey: ['gift-config'] });
-              queryClient.invalidateQueries({ queryKey: ['gift-sent'] });
-              onPurchaseComplete();
-            } else if (status === 'failed') {
-              haptic.notification('error');
-              setSubmitError(t('gift.failedDesc'));
-            }
-            // 'cancelled' — user closed the invoice, do nothing
-          } catch {
-            setSubmitError(t('gift.failedDesc'));
-          }
-          return;
-        }
-        // Non-Stars provider (RollyPay/YooKassa/SBP …): open externally inside Telegram so
-        // a bank-app hand-off via custom scheme doesn't dead-end in the WebView (#654272).
-        openPaymentUrl(result.payment_url, platform, openLink);
-      } else {
-        // Balance purchase: switch to MyGifts tab so the new code is visible
-        queryClient.invalidateQueries({ queryKey: ['balance'] });
-        queryClient.invalidateQueries({ queryKey: ['gift-config'] });
-        queryClient.invalidateQueries({ queryKey: ['gift-sent'] });
-        onPurchaseComplete();
-      }
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['balance'] });
+      queryClient.invalidateQueries({ queryKey: ['gift-config'] });
+      queryClient.invalidateQueries({ queryKey: ['gift-sent'] });
+      onPurchaseComplete();
     },
     onError: (err) => {
       const msg = getLocalizedApiErrorMessage(err, t('gift.failedDesc'), t);
@@ -588,29 +389,14 @@ function BuyTabContent({
 
     setSubmitError(null);
 
-    let paymentMethod: string | undefined;
-    if (paymentMode === 'gateway' && selectedMethod) {
-      paymentMethod = selectedMethod;
-      if (selectedSubOption) {
-        paymentMethod = `${paymentMethod}_${selectedSubOption}`;
-      }
-    }
-
     const data: GiftPurchaseRequest = {
       tariff_id: selectedTariffId,
       period_days: selectedPeriodDays,
-      payment_mode: paymentMode,
-      payment_method: paymentMethod,
-      ...(needsPaymentPhone ? { payment_phone: paymentPhone.trim() } : {}),
+      payment_mode: 'balance',
     };
 
     purchaseMutation.mutate(data);
   };
-
-  // Balance label with current amount
-  const balanceLabel = useMemo(() => {
-    return `${t('gift.fromBalance')} (${formatPrice(config.balance_kopeks)})`;
-  }, [config, t]);
 
   const showTariffCards = config.tariffs.length > 1;
 
@@ -698,86 +484,22 @@ function BuyTabContent({
         </div>
       )}
 
-      {/* Payment mode toggle */}
-      <div>
-        <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-dark-400">
-          {t('gift.paymentMode')}
-        </h2>
-        <PaymentModeToggle
-          mode={paymentMode}
-          onToggle={setPaymentMode}
-          balanceLabel={balanceLabel}
-        />
-      </div>
-
-      {/* Payment method cards (gateway mode only) */}
-      <AnimatePresence mode="wait">
-        {paymentMode === 'gateway' && config.payment_methods.length > 0 && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="overflow-hidden"
-          >
-            <div role="radiogroup" aria-label={t('gift.paymentMethod')} className="space-y-2">
-              {config.payment_methods.map((method) => (
-                <PaymentMethodCard
-                  key={method.method_id}
-                  method={method}
-                  isSelected={method.method_id === selectedMethod}
-                  selectedSubOption={method.method_id === selectedMethod ? selectedSubOption : null}
-                  onSelect={() => {
-                    setSelectedMethod(method.method_id);
-                    if (method.sub_options && method.sub_options.length >= 1) {
-                      setSelectedSubOption(method.sub_options[0].id);
-                    } else {
-                      setSelectedSubOption(null);
-                    }
-                  }}
-                  onSelectSubOption={setSelectedSubOption}
-                />
-              ))}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {needsPaymentPhone && <PaymentPhoneInput value={paymentPhone} onChange={setPaymentPhone} />}
-
       {/* Summary / Balance info */}
-      {paymentMode === 'balance' && (
-        <div className="rounded-2xl border border-dark-800/50 bg-dark-900/50 p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-sm text-dark-400">{t('gift.yourBalance')}</span>
-            <span className="text-sm font-semibold text-dark-200">
-              {formatPrice(config.balance_kopeks)}
-            </span>
-          </div>
+      <div className="rounded-2xl border border-dark-800/50 bg-dark-900/50 p-4">
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-sm text-dark-400">{t('gift.yourBalance')}</span>
+          <span className="text-sm font-semibold tabular-nums text-dark-200">
+            {formatPrice(config.balance_kopeks)}
+          </span>
         </div>
-      )}
-
-      {/* Insufficient balance warning */}
-      <AnimatePresence>
-        {insufficientBalance && (
-          <motion.div
-            initial={{ opacity: 0, y: -8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            className="rounded-xl border border-warning-500/20 bg-warning-500/5 p-3"
-          >
-            <p className="text-sm text-warning-400">
-              {t('gift.insufficientBalance')}{' '}
-              <Link
-                to="/balance"
-                className="font-medium text-accent-400 underline underline-offset-2"
-              >
-                {t('gift.topUpBalance')}
-              </Link>
-            </p>
-          </motion.div>
+        {!insufficientBalance && currentPrice > 0 && (
+          <div className="mt-1 text-xs text-dark-400">
+            {t('subscription.switchTariff.balanceAfter', {
+              amount: formatPrice(config.balance_kopeks - currentPrice),
+            })}
+          </div>
         )}
-      </AnimatePresence>
+      </div>
 
       {/* Error */}
       <AnimatePresence>
@@ -793,26 +515,30 @@ function BuyTabContent({
         )}
       </AnimatePresence>
 
-      {/* Submit button */}
-      <button
-        type="button"
-        onClick={handleSubmit}
-        disabled={!canSubmit || purchaseMutation.isPending}
-        className={cn(
-          'flex w-full items-center justify-center gap-2 rounded-2xl px-6 py-4 text-base font-semibold transition-all duration-200',
-          canSubmit && !purchaseMutation.isPending
-            ? 'bg-accent-500 text-on-accent shadow-lg shadow-accent-500/25 hover:bg-accent-400 hover:shadow-accent-500/40 active:scale-[0.98]'
-            : 'cursor-not-allowed bg-dark-800 text-dark-500',
-        )}
-      >
-        {purchaseMutation.isPending ? (
-          <div className="h-5 w-5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-        ) : (
-          <>
-            {t('gift.giftButton')} {currentPrice > 0 ? formatPrice(currentPrice) : ''}
-          </>
-        )}
-      </button>
+      {/* Insufficient balance prompt or Submit button */}
+      {insufficientBalance ? (
+        <InsufficientBalancePrompt missingAmountKopeks={missingAmountKopeks} />
+      ) : (
+        <button
+          type="button"
+          onClick={handleSubmit}
+          disabled={!canSubmit || purchaseMutation.isPending}
+          className={cn(
+            'flex w-full items-center justify-center gap-2 rounded-2xl px-6 py-4 text-base font-semibold transition-all duration-200',
+            canSubmit && !purchaseMutation.isPending
+              ? 'bg-accent-500 text-on-accent shadow-lg shadow-accent-500/25 hover:bg-accent-400 hover:shadow-accent-500/40 active:scale-[0.98]'
+              : 'cursor-not-allowed bg-dark-800 text-dark-500',
+          )}
+        >
+          {purchaseMutation.isPending ? (
+            <div className="h-5 w-5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+          ) : (
+            <>
+              {t('gift.giftButton')} {currentPrice > 0 ? formatPrice(currentPrice) : ''}
+            </>
+          )}
+        </button>
+      )}
     </div>
   );
 }

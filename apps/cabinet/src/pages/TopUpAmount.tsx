@@ -26,23 +26,15 @@ import { getApiErrorMessage } from '../utils/api-error';
 import { copyToClipboard } from '@/utils/clipboard';
 import { Skeleton, SkeletonGroup } from '@/components/ui/skeleton';
 import { WebBackButton } from '../components/WebBackButton';
+import PaymentMethodIcon from '@/components/PaymentMethodIcon';
+import PaymentMethodImage from '@/components/PaymentMethodImage';
 import {
-  CardIcon,
   CheckIcon,
   CopyIcon,
-  CryptoIcon,
   ExclamationIcon,
   ExternalLinkIcon,
   SparklesIcon,
-  StarIcon,
 } from '@/components/icons';
-
-const getMethodIcon = (methodId: string) => {
-  const id = methodId.toLowerCase();
-  if (id.includes('stars')) return <StarIcon />;
-  if (id.includes('crypto') || id.includes('ton') || id.includes('usdt')) return <CryptoIcon />;
-  return <CardIcon />;
-};
 
 const getPreferredOptionId = (options?: PaymentMethod['options']) => {
   if (!options || options.length === 0) return null;
@@ -267,12 +259,14 @@ export default function TopUpAmount() {
           const methodKey = method.id.toLowerCase().replace(/-/g, '_');
           const displayName =
             method.name || t(`balance.paymentMethods.${methodKey}.name`, { defaultValue: '' });
+          const safeReturnTo = getSafeRedirectPath(returnTo);
           saveTopUpPendingInfo({
             amount_kopeks: data.amount_kopeks,
             method_id: method.id,
             method_name: displayName,
             payment_id: data.payment_id,
             created_at: Date.now(),
+            ...(returnTo && safeReturnTo !== '/' ? { return_to: safeReturnTo } : {}),
           });
         }
 
@@ -331,6 +325,43 @@ export default function TopUpAmount() {
     }, 100);
     return () => clearTimeout(timer);
   }, [platform]);
+
+  // Auto-bump prefilled amount up to method minimum when coming from insufficient-balance prompt.
+  const prefillAdjustedRef = useRef<string | null>(null);
+  const selectedOptionMinKopeks =
+    method?.options?.find((option) => option.id === selectedOption)?.min_amount_kopeks ?? 0;
+  const effectiveMinRubles = method
+    ? Math.max(method.min_amount_kopeks, selectedOptionMinKopeks) / 100
+    : 0;
+  const prefillBelowMin =
+    Boolean(method) &&
+    Boolean(initialAmountRubles && initialAmountRubles > 0) &&
+    (initialAmountRubles as number) < effectiveMinRubles;
+
+  useEffect(() => {
+    if (!method || !prefillBelowMin) return;
+    const key = `${method.id}:${selectedOption ?? ''}`;
+    if (prefillAdjustedRef.current === key) return;
+    if (amount.trim() === initialDisplayAmount.trim()) {
+      prefillAdjustedRef.current = key;
+      const converted = convertAmount(effectiveMinRubles);
+      const nextDisplay =
+        targetCurrency === 'IRR' || targetCurrency === 'RUB'
+          ? Math.ceil(converted).toString()
+          : converted.toFixed(2);
+      setAmount(nextDisplay);
+      setQuickRub(effectiveMinRubles);
+    }
+  }, [
+    method,
+    selectedOption,
+    prefillBelowMin,
+    amount,
+    initialDisplayAmount,
+    convertAmount,
+    effectiveMinRubles,
+    targetCurrency,
+  ]);
 
   // Spinner only while methods are actually loading. Once the query has resolved without
   // this method, the redirect effect above navigates away (so we render nothing here rather
@@ -418,7 +449,12 @@ export default function TopUpAmount() {
     }
 
     if (canonicalRubles < minRubles || canonicalRubles > maxRubles) {
-      setError(t('balance.errors.amountRange', { min: minRubles, max: maxRubles }));
+      setError(
+        t('balance.errors.amountRange', {
+          min: formatAmount(minRubles, 0),
+          max: formatAmount(maxRubles, 0),
+        }),
+      );
       return;
     }
 
@@ -481,11 +517,19 @@ export default function TopUpAmount() {
         <div
           className={`flex h-14 w-14 items-center justify-center rounded-2xl ${
             isStarsMethod
-              ? 'bg-gradient-to-br from-yellow-500/20 to-orange-500/20 text-yellow-400'
-              : 'bg-gradient-to-br from-accent-500/20 to-accent-600/20 text-accent-400'
+              ? 'bg-warning-500/15 text-warning-400'
+              : 'bg-accent-500/15 text-accent-400'
           }`}
         >
-          <div className="flex h-7 w-7 items-center justify-center">{getMethodIcon(method.id)}</div>
+          {method.icon_url ? (
+            <PaymentMethodImage
+              src={method.icon_url}
+              color={method.icon_color}
+              className="h-7 w-7"
+            />
+          ) : (
+            <PaymentMethodIcon method={methodKey} className="h-7 w-7" />
+          )}
         </div>
         <div className="flex-1">
           <h3 className="text-lg font-bold text-dark-100">{methodName}</h3>
@@ -495,6 +539,13 @@ export default function TopUpAmount() {
             {currencySymbol}
           </p>
         </div>
+        {prefillBelowMin && (
+          <p className="text-xs text-dark-400">
+            {t('balance.minAmountAdjusted', 'Минимальная сумма для этого способа — {{min}}', {
+              min: `${formatAmount(minRubles, 0)}\u00A0${currencySymbol}`,
+            })}
+          </p>
+        )}
       </motion.div>
 
       {/* Payment options (if any) */}
@@ -599,12 +650,12 @@ export default function TopUpAmount() {
               isPending || !amount || parseFloat(amount) <= 0
                 ? 'cursor-not-allowed bg-dark-700 text-dark-500'
                 : isStarsMethod
-                  ? 'bg-gradient-to-r from-yellow-500 to-orange-500 text-white shadow-lg shadow-yellow-500/25 hover:from-yellow-400 hover:to-orange-400 active:from-yellow-600 active:to-orange-600'
+                  ? 'bg-warning-500 text-on-warning shadow-lg shadow-warning-500/25 hover:bg-warning-400 active:bg-warning-600'
                   : 'bg-accent-500 text-on-accent shadow-lg shadow-accent-500/25 transition-colors hover:bg-accent-400 active:bg-accent-600'
             }`}
           >
             {isPending ? (
-              <span className="h-5 w-5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+              <span className="h-5 w-5 animate-spin rounded-full border-2 border-current border-t-transparent" />
             ) : (
               <>
                 <SparklesIcon className="h-4 w-4" />
@@ -613,6 +664,13 @@ export default function TopUpAmount() {
             )}
           </button>
         </div>
+        {prefillBelowMin && (
+          <p className="text-xs text-dark-400">
+            {t('balance.minAmountAdjusted', 'Минимальная сумма для этого способа — {{min}}', {
+              min: `${formatAmount(minRubles, 0)}\u00A0${currencySymbol}`,
+            })}
+          </p>
+        )}
       </motion.div>
 
       {/* Quick amount buttons */}
@@ -629,19 +687,8 @@ export default function TopUpAmount() {
                 onClick={() => {
                   setAmount(val);
                   setQuickRub(a);
+                  setError(null);
                   inputRef.current?.blur();
-                  if (needsPaymentPhone && !isValidPaymentPhone(paymentPhone)) {
-                    setError(t('balance.paymentPhoneInvalid'));
-                    return;
-                  }
-                  if (
-                    method.id === 'antilopay' &&
-                    (!customerEmail.trim() || !emailRef.current?.checkValidity())
-                  ) {
-                    setError(t('balance.paymentEmailInvalid'));
-                    emailRef.current?.focus();
-                    return;
-                  }
                 }}
                 hover
                 glow={isSelected}

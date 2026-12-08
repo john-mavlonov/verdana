@@ -67,6 +67,7 @@ export function DeviceTopupSheet({
       queryClient.invalidateQueries({ queryKey: ['devices', subscriptionId] });
       queryClient.invalidateQueries({ queryKey: ['device-price'] });
       queryClient.invalidateQueries({ queryKey: ['balance'] });
+      queryClient.invalidateQueries({ queryKey: ['purchase-options'] });
       onClose();
       onDevicesToAddChange(1);
     },
@@ -198,43 +199,35 @@ export function DeviceTopupSheet({
             </div>
           )}
 
-          {/* Insufficient balance */}
+          {/* Insufficient balance or Buy button */}
           {devicePriceData?.available &&
-            purchaseOptions &&
-            devicePriceData.total_price_kopeks &&
-            devicePriceData.total_price_kopeks > purchaseOptions.balance_kopeks && (
-              <InsufficientBalancePrompt
-                missingAmountKopeks={
-                  devicePriceData.total_price_kopeks - purchaseOptions.balance_kopeks
-                }
-                compact
-                onBeforeTopUp={async () => {
-                  await subscriptionApi.saveDevicesCart(devicesToAdd, subscriptionId);
-                }}
-              />
-            )}
-
-          <button
-            onClick={() => devicePurchaseMutation.mutate()}
-            disabled={
-              devicePurchaseMutation.isPending ||
-              !devicePriceData?.available ||
-              !!(
-                devicePriceData?.total_price_kopeks &&
-                purchaseOptions &&
-                devicePriceData.total_price_kopeks > purchaseOptions.balance_kopeks
-              )
-            }
-            className="btn-primary w-full py-3"
-          >
-            {devicePurchaseMutation.isPending ? (
-              <span className="flex items-center justify-center gap-2">
-                <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-              </span>
-            ) : (
-              t('subscription.additionalOptions.buy')
-            )}
-          </button>
+          purchaseOptions &&
+          devicePriceData.total_price_kopeks &&
+          devicePriceData.total_price_kopeks > purchaseOptions.balance_kopeks ? (
+            <InsufficientBalancePrompt
+              missingAmountKopeks={
+                devicePriceData.total_price_kopeks - purchaseOptions.balance_kopeks
+              }
+              compact
+              onBeforeTopUp={async () => {
+                await subscriptionApi.saveDevicesCart(devicesToAdd, subscriptionId);
+              }}
+            />
+          ) : (
+            <button
+              onClick={() => devicePurchaseMutation.mutate()}
+              disabled={devicePurchaseMutation.isPending || !devicePriceData?.available}
+              className="btn-primary w-full py-3"
+            >
+              {devicePurchaseMutation.isPending ? (
+                <span className="flex items-center justify-center gap-2">
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                </span>
+              ) : (
+                t('subscription.additionalOptions.buy')
+              )}
+            </button>
+          )}
 
           {devicePurchaseMutation.isError && (
             <div className="text-center text-sm text-error-400">

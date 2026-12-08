@@ -46,7 +46,7 @@ export default function InsufficientBalancePrompt({
     }
     const params = new URLSearchParams();
     params.set('amount', String(Math.ceil(missingRubles)));
-    params.set('returnTo', location.pathname);
+    params.set('returnTo', `${location.pathname}${location.search}`);
     navigate(`/balance/top-up?${params.toString()}`);
   };
 
@@ -74,7 +74,7 @@ export default function InsufficientBalancePrompt({
           className="btn-primary shrink-0 whitespace-nowrap px-3 py-1.5 text-xs"
         >
           {isPreparingTopUp ? (
-            <span className="h-3 w-3 animate-spin rounded-full border border-white/30 border-t-white" />
+            <span className="h-3 w-3 animate-spin rounded-full border border-current border-t-transparent" />
           ) : (
             t('balance.topUp')
           )}
@@ -112,7 +112,7 @@ export default function InsufficientBalancePrompt({
         className="btn-primary mt-4 flex w-full items-center justify-center gap-2 py-2.5"
       >
         {isPreparingTopUp ? (
-          <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+          <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
         ) : (
           <>
             <PlusIcon className="h-5 w-5" />

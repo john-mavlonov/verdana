@@ -12,6 +12,7 @@ import { Spinner } from '@/components/ui/Spinner';
 import { AnimatedCheckmark } from '@/components/ui/AnimatedCheckmark';
 import { AnimatedCrossmark } from '@/components/ui/AnimatedCrossmark';
 import { loadTopUpPendingInfo, clearTopUpPendingInfo } from '../utils/topUpStorage';
+import { getSafeRedirectPath } from '../utils/safeRedirect';
 import { isPaidStatus, isFailedStatus } from '../utils/paymentStatus';
 import { ClockIcon } from '@/components/icons';
 
@@ -58,9 +59,22 @@ function PendingState({ amountKopeks }: { amountKopeks: number | null }) {
   );
 }
 
-function SuccessState({ amountKopeks }: { amountKopeks: number | null }) {
+function SuccessState({
+  amountKopeks,
+  returnTo,
+}: {
+  amountKopeks: number | null;
+  returnTo: string | null;
+}) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+
+  const safeReturnTo = getSafeRedirectPath(returnTo);
+  const hasReturnTarget = Boolean(returnTo && safeReturnTo !== '/' && safeReturnTo !== '/balance');
+
+  const handleReturn = useCallback(() => {
+    navigate(safeReturnTo, { replace: true });
+  }, [navigate, safeReturnTo]);
 
   const handleGoToBalance = useCallback(() => {
     navigate('/balance', { replace: true });
@@ -83,13 +97,28 @@ function SuccessState({ amountKopeks }: { amountKopeks: number | null }) {
         <AmountDisplay amountKopeks={amountKopeks} label={t('balance.topUpResult.topUpAmount')} />
       )}
 
-      <button
-        type="button"
-        onClick={handleGoToBalance}
-        className="flex w-full items-center justify-center gap-2 rounded-xl bg-accent-500 px-6 py-3 text-sm font-medium text-on-accent transition-colors hover:bg-accent-400"
-      >
-        {t('balance.topUpResult.goToBalance')}
-      </button>
+      <div className="flex w-full flex-col gap-3">
+        {hasReturnTarget && (
+          <button
+            type="button"
+            onClick={handleReturn}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-accent-500 px-6 py-3 text-sm font-medium text-on-accent transition-colors hover:bg-accent-400"
+          >
+            {t('balance.topUpResult.returnToPurchase', 'Вернуться к оформлению')}
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={handleGoToBalance}
+          className={
+            hasReturnTarget
+              ? 'flex w-full items-center justify-center gap-2 rounded-xl bg-dark-800/50 px-6 py-3 text-sm font-medium text-dark-200 transition-colors hover:bg-dark-700/50'
+              : 'flex w-full items-center justify-center gap-2 rounded-xl bg-accent-500 px-6 py-3 text-sm font-medium text-on-accent transition-colors hover:bg-accent-400'
+          }
+        >
+          {t('balance.topUpResult.goToBalance')}
+        </button>
+      </div>
     </motion.div>
   );
 }
@@ -331,7 +360,10 @@ export default function TopUpResult() {
         aria-atomic="true"
       >
         {resolvedPaid ? (
-          <SuccessState amountKopeks={amountKopeks} />
+          <SuccessState
+            amountKopeks={amountKopeks}
+            returnTo={searchParams.get('returnTo') ?? pendingInfo?.return_to ?? null}
+          />
         ) : resolvedFailed ? (
           <FailedState amountKopeks={amountKopeks} />
         ) : pollTimedOut ? (

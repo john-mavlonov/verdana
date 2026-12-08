@@ -67,6 +67,7 @@ export function TrafficTopupSheet({
       queryClient.invalidateQueries({ queryKey: ['subscription', subscriptionId] });
       queryClient.invalidateQueries({ queryKey: ['subscriptions-list'] });
       queryClient.invalidateQueries({ queryKey: ['balance'] });
+      queryClient.invalidateQueries({ queryKey: ['purchase-options'] });
       queryClient.invalidateQueries({ queryKey: ['traffic-packages', subscriptionId] });
       onClose();
       onSelectedTrafficPackageChange(null);
@@ -178,11 +179,10 @@ export function TrafficTopupSheet({
 
               return (
                 <>
-                  {!hasEnoughBalance && missingAmount > 0 && (
+                  {!hasEnoughBalance && missingAmount > 0 ? (
                     <InsufficientBalancePrompt
                       missingAmountKopeks={missingAmount}
                       compact
-                      className="mb-3"
                       onBeforeTopUp={async () => {
                         await subscriptionApi.saveTrafficCart(
                           selectedTrafficPackage,
@@ -190,24 +190,25 @@ export function TrafficTopupSheet({
                         );
                       }}
                     />
+                  ) : (
+                    <button
+                      onClick={() => purchaseMutation.mutate(selectedTrafficPackage)}
+                      disabled={purchaseMutation.isPending}
+                      className="btn-primary w-full py-3"
+                    >
+                      {purchaseMutation.isPending ? (
+                        <span className="flex items-center justify-center gap-2">
+                          <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                        </span>
+                      ) : selectedPkg?.is_unlimited ? (
+                        t('subscription.additionalOptions.buyUnlimited')
+                      ) : (
+                        t('subscription.additionalOptions.buyTrafficGb', {
+                          gb: selectedTrafficPackage,
+                        })
+                      )}
+                    </button>
                   )}
-                  <button
-                    onClick={() => purchaseMutation.mutate(selectedTrafficPackage)}
-                    disabled={purchaseMutation.isPending || !hasEnoughBalance}
-                    className="btn-primary w-full py-3"
-                  >
-                    {purchaseMutation.isPending ? (
-                      <span className="flex items-center justify-center gap-2">
-                        <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-                      </span>
-                    ) : selectedPkg?.is_unlimited ? (
-                      t('subscription.additionalOptions.buyUnlimited')
-                    ) : (
-                      t('subscription.additionalOptions.buyTrafficGb', {
-                        gb: selectedTrafficPackage,
-                      })
-                    )}
-                  </button>
                 </>
               );
             })()}

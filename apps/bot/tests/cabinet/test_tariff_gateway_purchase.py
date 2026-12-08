@@ -178,3 +178,18 @@ async def test_verified_gateway_settlement_completes_once(monkeypatch):
 
 def test_quote_id_type_is_uuid():
     assert isinstance(gateway_request().quote_id, UUID)
+
+
+@pytest.mark.asyncio
+async def test_purchase_tariff_rejects_gateway_mode_in_cabinet(monkeypatch):
+    create_gateway = AsyncMock()
+    monkeypatch.setattr(purchase, '_create_gateway_tariff_checkout', create_gateway)
+    user = SimpleNamespace(id=10)
+    db = AsyncMock()
+
+    with pytest.raises(HTTPException) as error:
+        await purchase.purchase_tariff(gateway_request(payment_phone='+79990000000'), user=user, db=db)
+
+    assert error.value.status_code == 400
+    assert error.value.detail == {'code': 'payment_method_unavailable'}
+    create_gateway.assert_not_awaited()

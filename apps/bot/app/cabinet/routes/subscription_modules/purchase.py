@@ -691,31 +691,7 @@ async def get_purchase_options(
                     tariff_data['is_purchased'] = False
                 tariff_responses.append(tariff_data)
 
-            try:
-                from app.services.payment_method_config_service import get_enabled_methods_for_user
-
-                configured_methods = await get_enabled_methods_for_user(db, user=user)
-            except Exception as error:
-                logger.warning('Failed to load cabinet tariff gateways', user_id=user.id, error=error)
-                configured_methods = []
-
-            gateway_payment_methods = [
-                {
-                    'method_id': method['id'],
-                    'display_name': method['name'],
-                    'description': method.get('description'),
-                    'icon_url': method.get('icon_url'),
-                    'icon_color': method.get('icon_color'),
-                    'min_amount_kopeks': method.get('min_amount_kopeks'),
-                    'max_amount_kopeks': method.get('max_amount_kopeks'),
-                    'sub_options': [
-                        {'id': option['id'], 'name': option.get('name', option['id'])}
-                        for option in (method.get('options') or [])
-                    ],
-                }
-                for method in configured_methods
-                if _is_gateway_checkout_supported(method.get('id'))
-            ]
+            gateway_payment_methods: list[dict[str, Any]] = []
 
             return {
                 'sales_mode': 'tariffs',
@@ -1122,9 +1098,12 @@ async def purchase_tariff(
     user: User = Depends(get_current_cabinet_user),
     db: AsyncSession = Depends(get_cabinet_db),
 ) -> dict[str, Any]:
-    """Purchase a tariff using balance or a configured one-time gateway."""
+    """Purchase a tariff using balance only (direct gateway checkout is disabled in cabinet)."""
     if getattr(request, 'payment_mode', 'balance') == 'gateway':
-        return await _create_gateway_tariff_checkout(request, user, db)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={'code': 'payment_method_unavailable'},
+        )
     return await _process_tariff_purchase(request, user, db)
 
 

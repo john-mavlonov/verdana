@@ -125,7 +125,7 @@ async function renderGift() {
   );
 }
 
-it('sends payer phone only for HOT Pay SberPay, clears it when method changes', async () => {
+it('uses balance-only payment for gifts and hides gateway payment selection', async () => {
   state.config = config([tariff({ id: 1, name: 'Test', periods: [period(30)] })]);
   state.config.payment_methods = [
     {
@@ -138,21 +138,22 @@ it('sends payer phone only for HOT Pay SberPay, clears it when method changes', 
     },
   ] as typeof state.config.payment_methods;
   await renderGift();
-  fireEvent.click(await screen.findByRole('button', { name: ru('gift.viaGateway') }));
-  const phone = await screen.findByRole('textbox', { name: ru('balance.paymentPhone') });
-  fireEvent.change(phone, { target: { value: '+79990000000' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Card' }));
-  await waitFor(() =>
-    expect(screen.queryByRole('textbox', { name: ru('balance.paymentPhone') })).toBeNull(),
-  );
-  fireEvent.click(screen.getByRole('button', { name: 'SberPay' }));
-  const fresh = await screen.findByRole('textbox', { name: ru('balance.paymentPhone') });
-  expect((fresh as HTMLInputElement).value).toBe('');
-  fireEvent.change(fresh, { target: { value: '+79990000001' } });
-  fireEvent.click(screen.getByRole('button', { name: new RegExp(ru('gift.giftButton')) }));
+  const submit = await screen.findByRole('button', { name: new RegExp(ru('gift.giftButton')) });
+  expect(screen.queryByRole('button', { name: ru('gift.viaGateway') })).toBeNull();
+  fireEvent.click(submit);
   await waitFor(() =>
     expect(createPurchase).toHaveBeenCalledWith(
-      expect.objectContaining({ payment_method: 'payhot_sberpay', payment_phone: '+79990000001' }),
+      expect.objectContaining({ payment_mode: 'balance', tariff_id: 1, period_days: 30 }),
     ),
   );
+});
+
+it('shows top-up button instead of gift submit when balance is insufficient', async () => {
+  state.config = config([tariff({ id: 1, name: 'Test', periods: [period(30)] })]);
+  state.config.balance_kopeks = 1000;
+  await renderGift();
+  expect(
+    await screen.findByRole('button', { name: new RegExp(ru('balance.topUpBalance')) }),
+  ).toBeTruthy();
+  expect(screen.queryByRole('button', { name: new RegExp(ru('gift.giftButton')) })).toBeNull();
 });
